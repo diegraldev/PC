@@ -387,17 +387,37 @@ write_ardia_theme() {
   "dark": {
     "accent": "$acc",
     "onAccent": "$bg",
-    "panel": "$bg",
-    "panelBorder": "$bord",
-    "card": "$surf",
-    "tabHover": "$surf",
-    "tabSelected": "$surfH",
-    "tabSelectedBorder": "$bord",
+    "panel": "${bg}c2",
+    "panelBorder": "${bord}88",
+    "card": "${surf}99",
+    "tabHover": "${surf}aa",
+    "tabSelected": "${surfH}cc",
+    "tabSelectedBorder": ["${bord}aa", "${bord}aa"],
     "tabSelectedText": "$txt",
     "textPrimary": "$txt",
     "textSecondary": "$mut",
     "textTab": "$txt"
   }
+}
+EOF
+}
+
+write_draw_glass_css() {
+  local bg="$1" surf="$2"
+  local bg_rgb surf_rgb
+  bg_rgb=$(hex_to_rgb "$bg")
+  surf_rgb=$(hex_to_rgb "$surf")
+  mkdir -p "$HOME/.config/tldraw-studio"
+  cat > "$HOME/.config/tldraw-studio/glass.css" <<EOF
+/* Synced automatically by Quickshell theme-ctl.sh — true background-only 0.76 frosted glass */
+html, body, #root, .tl-container, .tl-canvas, .tl-background {
+  background: rgba($bg_rgb, 0.76) !important;
+  background-color: rgba($bg_rgb, 0.76) !important;
+  --color-background: rgba($bg_rgb, 0.76) !important;
+}
+.tl-theme__dark {
+  --color-background: rgba($bg_rgb, 0.76) !important;
+  --color-panel: rgba($surf_rgb, 0.88) !important;
 }
 EOF
 }
@@ -491,6 +511,7 @@ write_theme() {
   write_gtk4_glass_theme "$bg" "$surface" "$surfaceHover" "$border" "$accent" "$text" "$textMuted" "$danger" "$success"
   write_swayimg_theme "$bg" "$surface" "$surfaceHover" "$accent" "$text"
   write_ardia_theme "$bg" "$surface" "$surfaceHover" "$border" "$accent" "$text" "$textMuted"
+  write_draw_glass_css "$bg" "$surface"
 
   if [ "$syncRgb" = "true" ]; then
     apply_rgb_color "$accent" "$accent2"
