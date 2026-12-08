@@ -19,6 +19,7 @@ PanelWindow {
     signal toggleMedia()
 
     property bool trayExpanded: false
+    property bool leftAttached: false
     property bool rightAttached: false
     property int ramPct: 0
     property var cavaBars: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
@@ -37,7 +38,7 @@ PanelWindow {
 
     implicitHeight: 38
     exclusiveZone: 40
-    WlrLayershell.namespace: "quickshell-glass"
+    WlrLayershell.namespace: "quickshell-bar"
     color: "transparent"
 
     readonly property string activeIconName: {
@@ -140,6 +141,7 @@ PanelWindow {
             onPaint: {
                 var ctx = getContext("2d");
                 var w = width, h = height, r = 12;
+                var bl = barWin.leftAttached ? 0 : r;
                 var br = barWin.rightAttached ? 0 : r;
                 ctx.reset();
                 if (w <= 0 || h <= 0) return;
@@ -150,8 +152,8 @@ PanelWindow {
                 ctx.quadraticCurveTo(w, 0, w, r);
                 ctx.lineTo(w, h - br);
                 if (br > 0) ctx.quadraticCurveTo(w, h, w - br, h);
-                ctx.lineTo(r, h);
-                ctx.quadraticCurveTo(0, h, 0, h - r);
+                ctx.lineTo(bl, h);
+                if (bl > 0) ctx.quadraticCurveTo(0, h, 0, h - bl);
                 ctx.lineTo(0, r);
                 ctx.quadraticCurveTo(0, 0, r, 0);
                 ctx.closePath();
@@ -161,15 +163,60 @@ PanelWindow {
             }
 
             Connections { target: Theme; function onBgTranslucentChanged() { barBg.requestPaint(); } }
+            Connections { target: barWin; function onLeftAttachedChanged() { barBg.requestPaint(); } }
             Connections { target: barWin; function onRightAttachedChanged() { barBg.requestPaint(); } }
         }
 
-        // === LEFT: Workspace Dots + Active App Icon + Collapsible System Tray ===
+        // === LEFT: Compact Battery + Workspace Dots + Active App Icon + Collapsible System Tray ===
         RowLayout {
             anchors.left: parent.left
-            anchors.leftMargin: 12
+            anchors.leftMargin: 10
             anchors.verticalCenter: parent.verticalCenter
             spacing: 8
+
+            // Compact Horizontal Battery Icon (Far Left)
+            Rectangle {
+                implicitWidth: 34; implicitHeight: 24; radius: 7
+                color: batMouse.containsMouse ? Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.08) : "transparent"
+                Behavior on color { ColorAnimation { duration: 140 } }
+
+                RowLayout {
+                    anchors.centerIn: parent
+                    spacing: 1
+
+                    Rectangle {
+                        implicitWidth: 26; implicitHeight: 13
+                        radius: 3.5; clip: true
+                        color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.55)
+                        border.width: 1.1
+                        border.color: barWin.batCharging ? Theme.success : (barWin.batPct <= 20 ? Theme.danger : Theme.accent)
+
+                        Rectangle {
+                            anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+                            anchors.margins: 1.2; radius: 2
+                            width: Math.max(0, (parent.width - 2.4) * Math.min(1, barWin.batPct / 100))
+                            color: barWin.batCharging ? Qt.rgba(Theme.success.r, Theme.success.g, Theme.success.b, 0.38) : (barWin.batPct <= 20 ? Qt.rgba(Theme.danger.r, Theme.danger.g, Theme.danger.b, 0.40) : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.34))
+                            Behavior on width { NumberAnimation { duration: 300 } }
+                        }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: String(barWin.batPct)
+                            font.family: Theme.fontFamily; font.pixelSize: 8; font.bold: true
+                            color: Theme.text
+                        }
+                    }
+
+                    Rectangle {
+                        implicitWidth: 2; implicitHeight: 5; radius: 1
+                        color: barWin.batCharging ? Theme.success : (barWin.batPct <= 20 ? Theme.danger : Theme.accent)
+                    }
+                }
+
+                MouseArea { id: batMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: barWin.toggleBattery() }
+            }
+
+            Rectangle { width: 1; height: 14; color: Theme.borderTranslucent }
 
             RowLayout {
                 spacing: 6
@@ -385,55 +432,13 @@ PanelWindow {
                 MouseArea { id: monM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: barWin.toggleMonitor() }
             }
 
-            // Theme / Wallpaper / RGB Icon
+            // Theme / Wallpaper / RGB Icon (slightly larger)
             Rectangle {
-                implicitWidth: 24; implicitHeight: 24; radius: 7
+                implicitWidth: 26; implicitHeight: 26; radius: 7
                 color: thmM.containsMouse ? Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.08) : "transparent"
                 Behavior on color { ColorAnimation { duration: 140 } }
-                Text { anchors.centerIn: parent; text: "󰏘"; font.family: Theme.fontFamily; font.pixelSize: 13; color: Theme.accent }
+                Text { anchors.centerIn: parent; text: "󰏘"; font.family: Theme.fontFamily; font.pixelSize: 16; color: Theme.accent }
                 MouseArea { id: thmM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: barWin.toggleThemeRgb() }
-            }
-
-            // Compact Horizontal Battery Icon (Accent purple + crisp readable number inside!)
-            Rectangle {
-                implicitWidth: 34; implicitHeight: 24; radius: 7
-                color: batMouse.containsMouse ? Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.08) : "transparent"
-                Behavior on color { ColorAnimation { duration: 140 } }
-
-                RowLayout {
-                    anchors.centerIn: parent
-                    spacing: 1
-
-                    Rectangle {
-                        implicitWidth: 26; implicitHeight: 13
-                        radius: 3.5; clip: true
-                        color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.55)
-                        border.width: 1.1
-                        border.color: barWin.batCharging ? Theme.success : (barWin.batPct <= 20 ? Theme.danger : Theme.accent)
-
-                        Rectangle {
-                            anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
-                            anchors.margins: 1.2; radius: 2
-                            width: Math.max(0, (parent.width - 2.4) * Math.min(1, barWin.batPct / 100))
-                            color: barWin.batCharging ? Qt.rgba(Theme.success.r, Theme.success.g, Theme.success.b, 0.38) : (barWin.batPct <= 20 ? Qt.rgba(Theme.danger.r, Theme.danger.g, Theme.danger.b, 0.40) : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.34))
-                            Behavior on width { NumberAnimation { duration: 300 } }
-                        }
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: String(barWin.batPct)
-                            font.family: Theme.fontFamily; font.pixelSize: 8; font.bold: true
-                            color: Theme.text
-                        }
-                    }
-
-                    Rectangle {
-                        implicitWidth: 2; implicitHeight: 5; radius: 1
-                        color: barWin.batCharging ? Theme.success : (barWin.batPct <= 20 ? Theme.danger : Theme.accent)
-                    }
-                }
-
-                MouseArea { id: batMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: barWin.toggleBattery() }
             }
 
             // Home / Settings Gear Icon (Unified Accent Color!)

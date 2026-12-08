@@ -9,14 +9,13 @@ PanelWindow {
     property int panelWidth: 340
     property int panelHeight: 360
     property int rightOffset: 10
+    property int leftOffset: 10
     property bool alignCenter: false
+    property bool alignLeft: false
     default property alias contentData: contentSlot.data
 
     signal swipeNext()
     signal swipePrev()
-
-    readonly property int wingL: 16
-    readonly property int wingR: alignCenter ? 16 : 0
 
     property bool _shown: false
     property real _wheelAccum: 0
@@ -64,22 +63,24 @@ PanelWindow {
 
     visible: _shown
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.namespace: "quickshell-glass"
+    WlrLayershell.namespace: "quickshell-panel"
     WlrLayershell.exclusionMode: ExclusionMode.Ignore
     WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
-    // Exact panel bounds -> enables TRUE native Niri GPU Glass Blur ONLY behind the panel!
+    // Exact panel bounds with zero protruding wings -> Niri clips native GPU blur cleanly to (0, 0, 18, 18)!
     anchors {
         top: true
-        right: !drop.alignCenter
+        left: drop.alignLeft
+        right: !drop.alignCenter && !drop.alignLeft
     }
 
     margins {
         top: 42
-        right: drop.alignCenter ? 0 : drop.rightOffset
+        left: drop.alignLeft ? drop.leftOffset : 0
+        right: (!drop.alignCenter && !drop.alignLeft) ? drop.rightOffset : 0
     }
 
-    implicitWidth: drop.panelWidth + drop.wingL + drop.wingR
+    implicitWidth: drop.panelWidth
     implicitHeight: drop.panelHeight
     color: "transparent"
 
@@ -101,7 +102,7 @@ PanelWindow {
         // Real Scale-from-Origin animation
         opacity: drop.open ? 1.0 : 0.0
         transform: Scale {
-            origin.x: drop.alignCenter ? container.width / 2 : container.width
+            origin.x: drop.alignCenter ? container.width / 2 : (drop.alignLeft ? 0 : container.width)
             origin.y: 0
             xScale: drop.open ? 1.0 : 0.90
             yScale: drop.open ? 1.0 : 0.80
@@ -130,7 +131,7 @@ PanelWindow {
             }
         }
 
-        // Single-path seamless shape using the EXACT SAME Theme.bgTranslucent tone as Bar!
+        // Single-path rounded-bottom shape matching Niri's layer-rule (0, 0, 18, 18) pixel-for-pixel
         Canvas {
             id: shapeCanvas
             anchors.fill: parent
@@ -138,24 +139,17 @@ PanelWindow {
 
             onPaint: {
                 var ctx = getContext("2d");
-                var w = width, h = height;
-                var wl = drop.wingL, wr = drop.wingR, r = 18;
+                var w = width, h = height, r = 18;
                 ctx.reset();
                 if (w <= 0 || h <= 0) return;
 
                 ctx.beginPath();
                 ctx.moveTo(0, 0);
-                ctx.quadraticCurveTo(wl, 0, wl, wl);
-                ctx.lineTo(wl, h - r);
-                ctx.quadraticCurveTo(wl, h, wl + r, h);
-                ctx.lineTo(w - wr - r, h);
-                ctx.quadraticCurveTo(w - wr, h, w - wr, h - r);
-                if (wr > 0) {
-                    ctx.lineTo(w - wr, wr);
-                    ctx.quadraticCurveTo(w - wr, 0, w, 0);
-                } else {
-                    ctx.lineTo(w, 0);
-                }
+                ctx.lineTo(w, 0);
+                ctx.lineTo(w, h - r);
+                ctx.quadraticCurveTo(w, h, w - r, h);
+                ctx.lineTo(r, h);
+                ctx.quadraticCurveTo(0, h, 0, h - r);
                 ctx.closePath();
 
                 ctx.fillStyle = Theme.bgTranslucent;
@@ -170,12 +164,9 @@ PanelWindow {
 
         Item {
             id: contentSlot
-            anchors.top: parent.top
-            anchors.bottom: parent.bottom
-            anchors.left: parent.left
-            anchors.leftMargin: drop.wingL + 14
-            anchors.right: parent.right
-            anchors.rightMargin: drop.wingR + 14
+            anchors.fill: parent
+            anchors.leftMargin: 14
+            anchors.rightMargin: 14
             anchors.topMargin: 12
             anchors.bottomMargin: 14
         }

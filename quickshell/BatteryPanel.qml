@@ -9,7 +9,8 @@ DropPanel {
 
     panelWidth: 320
     panelHeight: 240
-    rightOffset: 10
+    alignLeft: true
+    leftOffset: 10
 
     onSwipeNext: page = Math.min(1, page + 1)
     onSwipePrev: page = Math.max(0, page - 1)

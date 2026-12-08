@@ -307,9 +307,27 @@ blur {
 }
 
 layer-rule {
+    match namespace="^quickshell-bar$"
+    geometry-corner-radius 12
+    background-effect {
+        blur true
+        xray true
+    }
+}
+
+layer-rule {
+    match namespace="^quickshell-panel$"
+    geometry-corner-radius 0 0 18 18
+    background-effect {
+        blur true
+        xray true
+    }
+}
+
+layer-rule {
     match namespace="^quickshell-glass$"
     background-effect {
         blur true
-        xray false
+        xray true
     }
 }

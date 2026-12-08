@@ -19,7 +19,8 @@ ShellRoot {
 
     Bar {
         id: bar
-        rightAttached: battery.open || monitor.open || themeRgb.open || home.open || media.open || notifications.activeNotifs.length > 0
+        leftAttached: battery.open
+        rightAttached: monitor.open || themeRgb.open || home.open || media.open || notifications.activeNotifs.length > 0
         onToggleCalendar: { closeAll("calendar"); calendar.open = !calendar.open; }
         onToggleBattery: { closeAll("battery"); battery.open = !battery.open; }
         onToggleMonitor: { closeAll("monitor"); monitor.open = !monitor.open; }
