@@ -118,7 +118,7 @@ PanelWindow {
 
     Process {
         id: brightProc
-        command: ["bash", "-c", "brightnessctl -m | awk -F, '{gsub(/%/,\"\",$4); print $4}'"]
+        command: ["bash", "-c", "brightnessctl -d intel_backlight -m | awk -F, '{gsub(/%/,\"\",$4); print $4}'"]
         stdout: SplitParser {
             onRead: line => {
                 const pct = parseInt(line.trim());

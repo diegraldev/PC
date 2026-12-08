@@ -169,7 +169,7 @@ DropPanel {
             "vraw=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null || echo 'Volume: 0.50'); " +
             "vp=$(echo \"$vraw\" | awk '{printf \"%d\", $2*100}'); " +
             "echo \"$vraw\" | grep -q MUTED && vm=1 || vm=0; " +
-            "bp=$(brightnessctl -m 2>/dev/null | awk -F, '{gsub(/%/,\"\",$4); print $4}' || echo 70); " +
+            "bp=$(brightnessctl -d intel_backlight -m 2>/dev/null | awk -F, '{gsub(/%/,\"\",$4); print $4}' || echo 70); " +
             "mc=$(niri msg --json outputs 2>/dev/null | jq 'length' 2>/dev/null || echo 1); " +
             "btp=$(bluetoothctl show 2>/dev/null | awk '/Powered:/{print $2; exit}'); [ \"$btp\" = 'yes' ] && bt=1 || bt=0; " +
             "wf=$(nmcli radio wifi 2>/dev/null || echo enabled); [ \"$wf\" = 'enabled' ] && wfe=1 || wfe=0; " +
@@ -516,7 +516,7 @@ DropPanel {
                     Slider {
                         Layout.fillWidth: true; from: 5; to: 100; stepSize: 2
                         value: homeWin.brightPct
-                        onMoved: { homeWin.brightPct = Math.round(value); Quickshell.execDetached(["brightnessctl", "set", String(homeWin.brightPct) + "%"]); }
+                        onMoved: { homeWin.brightPct = Math.round(value); Quickshell.execDetached(["brightnessctl", "-d", "intel_backlight", "set", String(homeWin.brightPct) + "%"]); }
                     }
                     Text { text: homeWin.brightPct + "%"; font.family: Theme.fontFamily; font.pixelSize: 10; font.bold: true; color: Theme.text; Layout.preferredWidth: 30; horizontalAlignment: Text.AlignRight }
                     Rectangle {
@@ -548,12 +548,12 @@ DropPanel {
             columnSpacing: 8
             rowSpacing: 8
 
-            // Bluetooth Tile
+            // Bluetooth Tile (Uniform card color + green/red status dot)
             Rectangle {
                 Layout.fillWidth: true; implicitHeight: 54; radius: 13
-                color: homeWin.btPowered ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.22) : Theme.surfaceTranslucent
+                color: btHover.containsMouse ? Theme.surfaceHover : Theme.surfaceTranslucent
                 border.width: homeWin.btExpanded ? 1 : 0; border.color: Theme.accent
-                Behavior on color { ColorAnimation { duration: 150 } }
+                Behavior on color { ColorAnimation { duration: 130 } }
 
                 RowLayout {
                     anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 8; spacing: 6
@@ -561,32 +561,36 @@ DropPanel {
                         Layout.fillWidth: true; Layout.fillHeight: true
                         RowLayout {
                             anchors.fill: parent; spacing: 10
-                            Text { text: "󰂯"; font.family: Theme.fontFamily; font.pixelSize: 18; color: homeWin.btPowered ? Theme.accent : Theme.textMuted }
+                            Text { text: "󰂯"; font.family: Theme.fontFamily; font.pixelSize: 18; color: Theme.accent }
                             ColumnLayout {
                                 spacing: 1
-                                Text { text: "Bluetooth"; font.family: Theme.fontFamily; font.pixelSize: 11; font.bold: true; color: Theme.text }
+                                RowLayout {
+                                    spacing: 5
+                                    Text { text: "Bluetooth"; font.family: Theme.fontFamily; font.pixelSize: 11; font.bold: true; color: Theme.text }
+                                    Rectangle { width: 7; height: 7; radius: 4; color: homeWin.btPowered ? Theme.success : Theme.danger }
+                                }
                                 Text { text: homeWin.btPowered ? "On" : "Off"; font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.textMuted }
                             }
                         }
                         MouseArea {
-                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            id: btHover; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                             onClicked: { homeWin.btPowered = !homeWin.btPowered; Quickshell.execDetached(["bluetoothctl", "power", homeWin.btPowered ? "on" : "off"]); refreshTimer.restart(); }
                         }
                     }
                     Rectangle {
-                        implicitWidth: 26; implicitHeight: 34; radius: 8; color: btCM.containsMouse ? Theme.surfaceHover : "transparent"
+                        implicitWidth: 26; implicitHeight: 34; radius: 8; color: btCM.containsMouse ? Theme.bgTranslucent : "transparent"
                         Text { anchors.centerIn: parent; text: homeWin.btExpanded ? "󰅃" : "󰅀"; font.family: Theme.fontFamily; font.pixelSize: 14; color: Theme.textMuted }
                         MouseArea { id: btCM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: homeWin.toggleDrawer("bt") }
                     }
                 }
             }
 
-            // VPN (Tailscale) Tile — Disk icon
+            // VPN (Tailscale) Tile (Uniform card color + green/red status dot)
             Rectangle {
                 Layout.fillWidth: true; implicitHeight: 54; radius: 13
-                color: homeWin.vpnActive ? Qt.rgba(Theme.success.r, Theme.success.g, Theme.success.b, 0.22) : Theme.surfaceTranslucent
-                border.width: homeWin.vpnExpanded ? 1 : 0; border.color: Theme.success
-                Behavior on color { ColorAnimation { duration: 150 } }
+                color: vpnHover.containsMouse ? Theme.surfaceHover : Theme.surfaceTranslucent
+                border.width: homeWin.vpnExpanded ? 1 : 0; border.color: Theme.accent
+                Behavior on color { ColorAnimation { duration: 130 } }
 
                 RowLayout {
                     anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 8; spacing: 6
@@ -594,31 +598,35 @@ DropPanel {
                         Layout.fillWidth: true; Layout.fillHeight: true
                         RowLayout {
                             anchors.fill: parent; spacing: 10
-                            Text { text: "󰋊"; font.family: Theme.fontFamily; font.pixelSize: 18; color: homeWin.vpnActive ? Theme.success : Theme.textMuted }
+                            Text { text: "󰋊"; font.family: Theme.fontFamily; font.pixelSize: 18; color: Theme.accent }
                             ColumnLayout {
                                 spacing: 1
-                                Text { text: "VPN"; font.family: Theme.fontFamily; font.pixelSize: 11; font.bold: true; color: Theme.text }
+                                RowLayout {
+                                    spacing: 5
+                                    Text { text: "VPN"; font.family: Theme.fontFamily; font.pixelSize: 11; font.bold: true; color: Theme.text }
+                                    Rectangle { width: 7; height: 7; radius: 4; color: homeWin.vpnActive ? Theme.success : Theme.danger }
+                                }
                                 Text { text: homeWin.vpnActive ? "Tailscale" : "Off"; font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.textMuted }
                             }
                         }
                         MouseArea {
-                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            id: vpnHover; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                             onClicked: { homeWin.vpnActive = !homeWin.vpnActive; Quickshell.execDetached(["tailscale", homeWin.vpnActive ? "up" : "down"]); refreshTimer.restart(); }
                         }
                     }
                     Rectangle {
-                        implicitWidth: 26; implicitHeight: 34; radius: 8; color: vpnCM.containsMouse ? Theme.surfaceHover : "transparent"
+                        implicitWidth: 26; implicitHeight: 34; radius: 8; color: vpnCM.containsMouse ? Theme.bgTranslucent : "transparent"
                         Text { anchors.centerIn: parent; text: homeWin.vpnExpanded ? "󰅃" : "󰅀"; font.family: Theme.fontFamily; font.pixelSize: 14; color: Theme.textMuted }
                         MouseArea { id: vpnCM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: homeWin.toggleDrawer("vpn") }
                     }
                 }
             }
 
-            // Themes Tile (Opens Diagonal Wallpaper Carousel!)
+            // Themes Tile (Uniform card color)
             Rectangle {
                 Layout.fillWidth: true; implicitHeight: 54; radius: 13
-                color: themesTM.containsMouse ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.28) : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.16)
-                Behavior on color { ColorAnimation { duration: 140 } }
+                color: themesTM.containsMouse ? Theme.surfaceHover : Theme.surfaceTranslucent
+                Behavior on color { ColorAnimation { duration: 130 } }
 
                 RowLayout {
                     anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 10; spacing: 10
@@ -628,7 +636,7 @@ DropPanel {
                         Text { text: "Themes"; font.family: Theme.fontFamily; font.pixelSize: 11; font.bold: true; color: Theme.text }
                         Text { text: Theme.name; font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.textMuted; elide: Text.ElideRight; Layout.fillWidth: true }
                     }
-                    Text { text: "󰅂"; font.family: Theme.fontFamily; font.pixelSize: 14; color: Theme.accent }
+                    Text { text: "󰅂"; font.family: Theme.fontFamily; font.pixelSize: 14; color: Theme.textMuted }
                 }
 
                 MouseArea {
@@ -637,36 +645,40 @@ DropPanel {
                 }
             }
 
-            // RGB Tile (Expands RGB Lighting Controls!)
+            // RGB Tile (Uniform card color + green/red status dot)
             Rectangle {
                 Layout.fillWidth: true; implicitHeight: 54; radius: 13
-                color: homeWin.rgbExpanded ? Qt.rgba(Theme.accent2.r, Theme.accent2.g, Theme.accent2.b, 0.24) : Theme.surfaceTranslucent
-                border.width: homeWin.rgbExpanded ? 1 : 0; border.color: Theme.accent2
-                Behavior on color { ColorAnimation { duration: 140 } }
+                color: rgbHover.containsMouse ? Theme.surfaceHover : Theme.surfaceTranslucent
+                border.width: homeWin.rgbExpanded ? 1 : 0; border.color: Theme.accent
+                Behavior on color { ColorAnimation { duration: 130 } }
 
                 RowLayout {
                     anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 10; spacing: 10
-                    Text { text: "󰌌"; font.family: Theme.fontFamily; font.pixelSize: 18; color: homeWin.kbdMode > 0 ? Theme.accent2 : Theme.textMuted }
+                    Text { text: "󰌌"; font.family: Theme.fontFamily; font.pixelSize: 18; color: Theme.accent }
                     ColumnLayout {
                         Layout.fillWidth: true; spacing: 1
-                        Text { text: "RGB"; font.family: Theme.fontFamily; font.pixelSize: 11; font.bold: true; color: Theme.text }
+                        RowLayout {
+                            spacing: 5
+                            Text { text: "RGB"; font.family: Theme.fontFamily; font.pixelSize: 11; font.bold: true; color: Theme.text }
+                            Rectangle { width: 7; height: 7; radius: 4; color: homeWin.kbdMode > 0 ? Theme.success : Theme.danger }
+                        }
                         Text { text: "#" + homeWin.toHex6(homeWin.pickedColor).toUpperCase(); font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.textMuted }
                     }
                     Text { text: homeWin.rgbExpanded ? "󰅃" : "󰅀"; font.family: Theme.fontFamily; font.pixelSize: 14; color: Theme.textMuted }
                 }
 
                 MouseArea {
-                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                    id: rgbHover; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                     onClicked: homeWin.toggleDrawer("rgb")
                 }
             }
 
-            // Network Tile (Row 3, Left)
+            // Network Tile (Uniform card color + green/red status dot)
             Rectangle {
                 Layout.fillWidth: true; implicitHeight: 54; radius: 13
-                color: homeWin.wifiEnabled ? Qt.rgba(Theme.accent2.r, Theme.accent2.g, Theme.accent2.b, 0.20) : Theme.surfaceTranslucent
-                border.width: homeWin.netExpanded ? 1 : 0; border.color: Theme.accent2
-                Behavior on color { ColorAnimation { duration: 150 } }
+                color: netHover.containsMouse ? Theme.surfaceHover : Theme.surfaceTranslucent
+                border.width: homeWin.netExpanded ? 1 : 0; border.color: Theme.accent
+                Behavior on color { ColorAnimation { duration: 130 } }
 
                 RowLayout {
                     anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 8; spacing: 6
@@ -674,32 +686,36 @@ DropPanel {
                         Layout.fillWidth: true; Layout.fillHeight: true
                         RowLayout {
                             anchors.fill: parent; spacing: 10
-                            Text { text: "󰖩"; font.family: Theme.fontFamily; font.pixelSize: 18; color: homeWin.wifiEnabled ? Theme.accent2 : Theme.textMuted }
+                            Text { text: "󰖩"; font.family: Theme.fontFamily; font.pixelSize: 18; color: Theme.accent }
                             ColumnLayout {
                                 Layout.fillWidth: true; spacing: 1
-                                Text { text: "Network"; font.family: Theme.fontFamily; font.pixelSize: 11; font.bold: true; color: Theme.text }
+                                RowLayout {
+                                    spacing: 5
+                                    Text { text: "Network"; font.family: Theme.fontFamily; font.pixelSize: 11; font.bold: true; color: Theme.text }
+                                    Rectangle { width: 7; height: 7; radius: 4; color: (homeWin.wifiEnabled && homeWin.netSummary !== "Offline") ? Theme.success : Theme.danger }
+                                }
                                 Text { text: homeWin.netSummary; font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.textMuted; elide: Text.ElideRight; Layout.fillWidth: true }
                             }
                         }
                         MouseArea {
-                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            id: netHover; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                             onClicked: { homeWin.wifiEnabled = !homeWin.wifiEnabled; Quickshell.execDetached(["nmcli", "radio", "wifi", homeWin.wifiEnabled ? "on" : "off"]); refreshTimer.restart(); }
                         }
                     }
                     Rectangle {
-                        implicitWidth: 26; implicitHeight: 34; radius: 8; color: netCM.containsMouse ? Theme.surfaceHover : "transparent"
+                        implicitWidth: 26; implicitHeight: 34; radius: 8; color: netCM.containsMouse ? Theme.bgTranslucent : "transparent"
                         Text { anchors.centerIn: parent; text: homeWin.netExpanded ? "󰅃" : "󰅀"; font.family: Theme.fontFamily; font.pixelSize: 14; color: Theme.textMuted }
                         MouseArea { id: netCM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: homeWin.toggleDrawer("net") }
                     }
                 }
             }
 
-            // LocalSend Tile (Row 3, Right — Toggle ON/OFF + Send Files Drawer!)
+            // LocalSend Tile (Uniform card color + green/red status dot)
             Rectangle {
                 Layout.fillWidth: true; implicitHeight: 54; radius: 13
-                color: homeWin.lsActive ? Qt.rgba(Theme.success.r, Theme.success.g, Theme.success.b, 0.20) : Theme.surfaceTranslucent
-                border.width: homeWin.lsExpanded ? 1 : 0; border.color: Theme.success
-                Behavior on color { ColorAnimation { duration: 150 } }
+                color: lsHover.containsMouse ? Theme.surfaceHover : Theme.surfaceTranslucent
+                border.width: homeWin.lsExpanded ? 1 : 0; border.color: Theme.accent
+                Behavior on color { ColorAnimation { duration: 130 } }
 
                 RowLayout {
                     anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 8; spacing: 6
@@ -707,15 +723,19 @@ DropPanel {
                         Layout.fillWidth: true; Layout.fillHeight: true
                         RowLayout {
                             anchors.fill: parent; spacing: 10
-                            Text { text: "󰒍"; font.family: Theme.fontFamily; font.pixelSize: 18; color: homeWin.lsActive ? Theme.success : Theme.textMuted }
+                            Text { text: "󰒍"; font.family: Theme.fontFamily; font.pixelSize: 18; color: Theme.accent }
                             ColumnLayout {
                                 Layout.fillWidth: true; spacing: 1
-                                Text { text: "LocalSend"; font.family: Theme.fontFamily; font.pixelSize: 11; font.bold: true; color: Theme.text }
+                                RowLayout {
+                                    spacing: 5
+                                    Text { text: "LocalSend"; font.family: Theme.fontFamily; font.pixelSize: 11; font.bold: true; color: Theme.text }
+                                    Rectangle { width: 7; height: 7; radius: 4; color: homeWin.lsActive ? Theme.success : Theme.danger }
+                                }
                                 Text { text: homeWin.lsActive ? (homeWin.lsPeers.length + " nearby") : "Off"; font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.textMuted; elide: Text.ElideRight; Layout.fillWidth: true }
                             }
                         }
                         MouseArea {
-                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            id: lsHover; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 homeWin.lsActive = !homeWin.lsActive;
                                 Quickshell.execDetached(["systemctl", "--user", homeWin.lsActive ? "start" : "stop", "localsend-daemon.service"]);
@@ -724,7 +744,7 @@ DropPanel {
                         }
                     }
                     Rectangle {
-                        implicitWidth: 26; implicitHeight: 34; radius: 8; color: lsCM.containsMouse ? Theme.surfaceHover : "transparent"
+                        implicitWidth: 26; implicitHeight: 34; radius: 8; color: lsCM.containsMouse ? Theme.bgTranslucent : "transparent"
                         Text { anchors.centerIn: parent; text: homeWin.lsExpanded ? "󰅃" : "󰅀"; font.family: Theme.fontFamily; font.pixelSize: 14; color: Theme.textMuted }
                         MouseArea { id: lsCM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: homeWin.toggleDrawer("ls") }
                     }

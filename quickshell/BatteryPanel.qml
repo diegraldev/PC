@@ -7,15 +7,11 @@ import Quickshell.Services.UPower
 DropPanel {
     id: batWin
 
-    panelWidth: 320
-    panelHeight: 290
+    panelWidth: 336
+    panelHeight: 332
     alignLeft: true
     leftOffset: 10
 
-    onSwipeNext: page = Math.min(1, page + 1)
-    onSwipePrev: page = Math.max(0, page - 1)
-
-    property int page: 0 // 0: Battery, 1: Performance / MSI-EC
     property bool msiEcPresent: false
     property string msiShiftMode: "comfort"
     property string msiFanMode: "auto"
@@ -61,155 +57,183 @@ DropPanel {
         }
     }
 
-    Item {
+    ColumnLayout {
         anchors.fill: parent
+        spacing: 10
 
-        ColumnLayout {
-            anchors.fill: parent
-            spacing: 10
+        // === BATTERY STATUS HERO ===
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: 84
+            radius: 14
+            color: Theme.surfaceTranslucent
 
-            Item {
-                Layout.fillWidth: true; Layout.fillHeight: true; clip: true
+            RowLayout {
+                anchors.fill: parent
+                anchors.margins: 14
+                spacing: 14
 
-                Row {
-                    id: pagesRow
-                    height: parent.height
-                    x: -batWin.page * parent.width
-                    Behavior on x { NumberAnimation { duration: Theme.durationSpatial; easing.type: Easing.Bezier; easing.bezierCurve: Theme.curveSpatial } }
+                Text {
+                    text: batWin.batPct + "%"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 30
+                    font.bold: true
+                    color: batWin.batCharging ? Theme.success : Theme.accent
+                }
 
-                    // PAGE 0: BATTERY
-                    ColumnLayout {
-                        width: pagesRow.parent.width; height: pagesRow.parent.height; spacing: 10
-
-                        Rectangle {
-                            Layout.fillWidth: true; implicitHeight: 96; radius: 14; color: Theme.surfaceTranslucent
-                            RowLayout {
-                                anchors.fill: parent; anchors.margins: 16; spacing: 14
-                                Text {
-                                    text: batWin.batPct + "%"
-                                    font.family: Theme.fontFamily; font.pixelSize: 34; font.bold: true
-                                    color: batWin.batCharging ? Theme.success : Theme.accent
-                                }
-                                ColumnLayout {
-                                    Layout.fillWidth: true; spacing: 3
-                                    Text { text: batWin.batCharging ? "Charging / Plugged in" : "On Battery"; font.family: Theme.fontFamily; font.pixelSize: 12; font.bold: true; color: Theme.text }
-                                    Text { text: "Power: " + batWin.batRate.toFixed(1) + " W"; font.family: Theme.fontFamily; font.pixelSize: 11; color: Theme.textMuted }
-                                    Text { text: "Health: " + batWin.batHealth; font.family: Theme.fontFamily; font.pixelSize: 11; color: Theme.textMuted }
-                                }
-                            }
-                        }
-
-                        Rectangle {
-                            Layout.fillWidth: true; height: 8; radius: 4; color: Theme.surfaceTranslucent
-                            Rectangle {
-                                width: parent.width * Math.min(1, batWin.batPct / 100); height: parent.height; radius: 4
-                                color: batWin.batCharging ? Theme.success : Theme.accent
-                                Behavior on width { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
-                            }
-                        }
-
-                        Item { Layout.fillHeight: true }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+                    Text {
+                        text: batWin.batCharging ? "Charging / Plugged in" : "On Battery"
+                        font.family: Theme.fontFamily; font.pixelSize: 11; font.bold: true; color: Theme.text
                     }
-
-                    // PAGE 1: MSI-EC
-                    ColumnLayout {
-                        width: pagesRow.parent.width; height: pagesRow.parent.height; spacing: 10
-
+                    Text {
+                        text: "Power: " + batWin.batRate.toFixed(1) + " W  ·  Health: " + batWin.batHealth
+                        font.family: Theme.fontFamily; font.pixelSize: 10; color: Theme.textMuted
+                    }
+                    Rectangle {
+                        Layout.fillWidth: true; Layout.topMargin: 4
+                        height: 6; radius: 3; color: Theme.bgTranslucent
                         Rectangle {
-                            Layout.fillWidth: true; Layout.fillHeight: true; radius: 14; color: Theme.surfaceTranslucent
-                            ColumnLayout {
-                                anchors.fill: parent; anchors.margins: 14; spacing: 10
-                                Text { text: "󰈐 Performance & Fans"; font.family: Theme.fontFamily; font.pixelSize: 12; font.bold: true; color: Theme.text }
-                                Text {
-                                    visible: !batWin.msiEcPresent; Layout.fillWidth: true; wrapMode: Text.WordWrap
-                                    text: "Ready for msi-ec. Once installed, switch between Eco / Comfort / Sport / Turbo and fan profiles here."
-                                    font.family: Theme.fontFamily; font.pixelSize: 11; color: Theme.textMuted
-                                }
-                                GridLayout {
-                                    visible: batWin.msiEcPresent; Layout.fillWidth: true; columns: 2; columnSpacing: 6; rowSpacing: 6
-                                    Repeater {
-                                        model: ["eco", "comfort", "sport", "turbo"]
-                                        delegate: Rectangle {
-                                            required property string modelData
-                                            Layout.fillWidth: true; implicitHeight: 28; radius: 8
-                                            color: batWin.msiShiftMode === modelData ? Theme.accent : Theme.bgTranslucent
-                                            Text { anchors.centerIn: parent; text: modelData.toUpperCase(); font.family: Theme.fontFamily; font.pixelSize: 10; font.bold: true; color: batWin.msiShiftMode === modelData ? Theme.bg : Theme.text }
-                                            MouseArea {
-                                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                                onClicked: { batWin.msiShiftMode = modelData; Quickshell.execDetached(["bash", "-c", "echo " + modelData + " > /sys/devices/platform/msi-ec/shift_mode"]); }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                // Fan Mode + Cooler Boost
-                                RowLayout {
-                                    visible: batWin.msiEcPresent; Layout.fillWidth: true; spacing: 6
-                                    Repeater {
-                                        model: ["auto", "silent", "advanced"]
-                                        delegate: Rectangle {
-                                            required property string modelData
-                                            Layout.fillWidth: true; implicitHeight: 24; radius: 7
-                                            color: batWin.msiFanMode === modelData ? Theme.accent2 : Theme.bgTranslucent
-                                            Text { anchors.centerIn: parent; text: modelData; font.family: Theme.fontFamily; font.pixelSize: 9; font.bold: true; color: batWin.msiFanMode === modelData ? Theme.bg : Theme.text }
-                                            MouseArea {
-                                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                                onClicked: { batWin.msiFanMode = modelData; Quickshell.execDetached(["bash", "-c", "echo " + modelData + " > /sys/devices/platform/msi-ec/fan_mode"]); }
-                                            }
-                                        }
-                                    }
-                                    Rectangle {
-                                        implicitWidth: 66; implicitHeight: 24; radius: 7
-                                        color: batWin.msiCoolerBoost ? Theme.danger : Theme.bgTranslucent
-                                        Text { anchors.centerIn: parent; text: "󰈐 MAX"; font.family: Theme.fontFamily; font.pixelSize: 9; font.bold: true; color: batWin.msiCoolerBoost ? Theme.bg : Theme.text }
-                                        MouseArea {
-                                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                            onClicked: {
-                                                batWin.msiCoolerBoost = !batWin.msiCoolerBoost;
-                                                Quickshell.execDetached(["bash", "-c", "echo " + (batWin.msiCoolerBoost ? "on" : "off") + " > /sys/devices/platform/msi-ec/cooler_boost"]);
-                                            }
-                                        }
-                                    }
-                                }
-
-                                // Battery Charge Limit (60 / 80 / 100%)
-                                RowLayout {
-                                    visible: batWin.msiEcPresent; Layout.fillWidth: true; spacing: 6
-                                    Text { text: "Charge max"; font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.textMuted }
-                                    Item { Layout.fillWidth: true }
-                                    Repeater {
-                                        model: [60, 80, 100]
-                                        delegate: Rectangle {
-                                            required property int modelData
-                                            implicitWidth: 42; implicitHeight: 22; radius: 6
-                                            color: batWin.chargeLimit === modelData ? Theme.success : Theme.bgTranslucent
-                                            Text { anchors.centerIn: parent; text: modelData + "%"; font.family: Theme.fontFamily; font.pixelSize: 9; font.bold: true; color: batWin.chargeLimit === modelData ? Theme.bg : Theme.text }
-                                            MouseArea {
-                                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                                onClicked: { batWin.chargeLimit = modelData; Quickshell.execDetached(["bash", "-c", "echo " + modelData + " > /sys/class/power_supply/BAT1/charge_control_end_threshold"]); }
-                                            }
-                                        }
-                                    }
-                                }
-                                Item { Layout.fillHeight: true }
-                            }
+                            width: parent.width * Math.min(1, batWin.batPct / 100)
+                            height: parent.height; radius: 3
+                            color: batWin.batCharging ? Theme.success : Theme.accent
+                            Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
                         }
                     }
                 }
             }
+        }
 
-            RowLayout {
-                Layout.alignment: Qt.AlignHCenter; spacing: 8
-                Repeater {
-                    model: 2
-                    delegate: Rectangle {
-                        required property int index
-                        readonly property bool active: batWin.page === index
-                        implicitWidth: active ? 22 : 7; implicitHeight: 7; radius: 4
-                        color: active ? Theme.accent : Qt.rgba(Theme.textMuted.r, Theme.textMuted.g, Theme.textMuted.b, 0.45)
-                        Behavior on implicitWidth { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                        Behavior on color { ColorAnimation { duration: 180 } }
-                        MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: batWin.page = index }
+        // === UNIFIED MSI-EC PERFORMANCE, FANS & CHARGE LIMIT ===
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            radius: 14
+            color: Theme.surfaceTranslucent
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 12
+                spacing: 9
+
+                // Performance Shift Mode (Exact modes on MSI Pulse GL66: eco / comfort / turbo)
+                ColumnLayout {
+                    Layout.fillWidth: true; spacing: 4
+                    Text { text: "󰓅 Performance Mode"; font.family: Theme.fontFamily; font.pixelSize: 10; font.bold: true; color: Theme.textMuted }
+                    RowLayout {
+                        Layout.fillWidth: true; spacing: 6
+                        Repeater {
+                            model: [
+                                { id: "eco", label: "Eco" },
+                                { id: "comfort", label: "Comfort" },
+                                { id: "turbo", label: "Turbo" }
+                            ]
+                            delegate: Rectangle {
+                                required property var modelData
+                                Layout.fillWidth: true; implicitHeight: 28; radius: 8
+                                color: batWin.msiShiftMode === modelData.id ? Theme.accent : Theme.bgTranslucent
+                                Behavior on color { ColorAnimation { duration: 120 } }
+                                Text {
+                                    anchors.centerIn: parent; text: modelData.label
+                                    font.family: Theme.fontFamily; font.pixelSize: 10; font.bold: true
+                                    color: batWin.msiShiftMode === modelData.id ? Theme.bg : Theme.text
+                                }
+                                MouseArea {
+                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        batWin.msiShiftMode = modelData.id;
+                                        Quickshell.execDetached(["bash", "-c", "echo " + modelData.id + " > /sys/devices/platform/msi-ec/shift_mode"]);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Fan Mode (Exact modes: auto / silent / advanced) + Cooler Boost
+                ColumnLayout {
+                    Layout.fillWidth: true; spacing: 4
+                    Text { text: "󰈐 Fan Control"; font.family: Theme.fontFamily; font.pixelSize: 10; font.bold: true; color: Theme.textMuted }
+                    RowLayout {
+                        Layout.fillWidth: true; spacing: 6
+                        Repeater {
+                            model: [
+                                { id: "auto", label: "Auto" },
+                                { id: "silent", label: "Silent" },
+                                { id: "advanced", label: "Adv" }
+                            ]
+                            delegate: Rectangle {
+                                required property var modelData
+                                Layout.fillWidth: true; implicitHeight: 26; radius: 8
+                                color: batWin.msiFanMode === modelData.id ? Theme.accent2 : Theme.bgTranslucent
+                                Behavior on color { ColorAnimation { duration: 120 } }
+                                Text {
+                                    anchors.centerIn: parent; text: modelData.label
+                                    font.family: Theme.fontFamily; font.pixelSize: 10; font.bold: true
+                                    color: batWin.msiFanMode === modelData.id ? Theme.bg : Theme.text
+                                }
+                                MouseArea {
+                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        batWin.msiFanMode = modelData.id;
+                                        Quickshell.execDetached(["bash", "-c", "echo " + modelData.id + " > /sys/devices/platform/msi-ec/fan_mode"]);
+                                    }
+                                }
+                            }
+                        }
+                        Rectangle {
+                            implicitWidth: 68; implicitHeight: 26; radius: 8
+                            color: batWin.msiCoolerBoost ? Theme.danger : Theme.bgTranslucent
+                            Behavior on color { ColorAnimation { duration: 120 } }
+                            Text {
+                                anchors.centerIn: parent; text: "󰈐 MAX"
+                                font.family: Theme.fontFamily; font.pixelSize: 10; font.bold: true
+                                color: batWin.msiCoolerBoost ? Theme.bg : Theme.text
+                            }
+                            MouseArea {
+                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    batWin.msiCoolerBoost = !batWin.msiCoolerBoost;
+                                    Quickshell.execDetached(["bash", "-c", "echo " + (batWin.msiCoolerBoost ? "on" : "off") + " > /sys/devices/platform/msi-ec/cooler_boost"]);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Battery Charge Limit (60% / 80% / 100%)
+                ColumnLayout {
+                    Layout.fillWidth: true; spacing: 4
+                    Text { text: "󰂄 Charge Limit"; font.family: Theme.fontFamily; font.pixelSize: 10; font.bold: true; color: Theme.textMuted }
+                    RowLayout {
+                        Layout.fillWidth: true; spacing: 6
+                        Repeater {
+                            model: [
+                                { val: 60, label: "60% (Best)" },
+                                { val: 80, label: "80% (Bal)" },
+                                { val: 100, label: "100% (Full)" }
+                            ]
+                            delegate: Rectangle {
+                                required property var modelData
+                                Layout.fillWidth: true; implicitHeight: 26; radius: 8
+                                color: batWin.chargeLimit === modelData.val ? Theme.success : Theme.bgTranslucent
+                                Behavior on color { ColorAnimation { duration: 120 } }
+                                Text {
+                                    anchors.centerIn: parent; text: modelData.label
+                                    font.family: Theme.fontFamily; font.pixelSize: 9; font.bold: true
+                                    color: batWin.chargeLimit === modelData.val ? Theme.bg : Theme.text
+                                }
+                                MouseArea {
+                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        batWin.chargeLimit = modelData.val;
+                                        Quickshell.execDetached(["bash", "-c", "echo " + modelData.val + " > /sys/class/power_supply/BAT1/charge_control_end_threshold"]);
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

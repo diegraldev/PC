@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Touchpad Edge Controls with 3-second Safety Lock (pure stdlib evdev).
+"""Touchpad Edge Controls with dual Safety Lock (3.0s keyboard / 1.5s mouse & center touchpad).
 - Right edge (X >= 89%): vertical slide -> Volume slider + Quickshell OSD
-- Left edge  (X <= 11%): vertical slide -> Brightness slider + Quickshell OSD
-- Top edge   (Y <= 13%):
+- Left edge  (X <= 11%): vertical slide -> Brightness slider (intel_backlight) + Quickshell OSD
+- Top edge   (Y <= 16%):
     * Double-tap         -> Media Play/Pause (playerctl)
     * Slide right / left -> Next / Previous track (playerctl)
-- Safety Lock: disabled for 3.0s after ANY keyboard press or normal center touchpad use!
 """
 import fcntl, glob, os, select, struct, subprocess, time
 
 EV_SYN = 0x00
 EV_KEY = 0x01
+EV_REL = 0x02
 EV_ABS = 0x03
 
 BTN_TOUCH = 330
@@ -24,7 +24,7 @@ ABS_Y = 0x01
 EVENT_FMT = "llHHI"
 EVENT_SIZE = struct.calcsize(EVENT_FMT)
 
-# Linux ioctl EVIOCGABS(axis): _IOR('E', 0x40 + axis, struct input_absinfo[6 ints = 24 bytes])
+
 def get_abs_range(fd, axis):
     req = 0x80184540 + axis
     buf = bytearray(24)
@@ -35,46 +35,54 @@ def get_abs_range(fd, axis):
 
 def find_devices():
     tp_fd = None
+    tp_real = None
     tp_bounds = (0, 1000, 0, 1000)
-    kbd_fds = []
+    kbd_fds = set()
+    mouse_fds = set()
 
-    # Prefer I2C touchpad by-path
-    candidates = sorted(glob.glob("/dev/input/by-path/*i2c*event-mouse")) + sorted(glob.glob("/dev/input/event*"))
-    seen = set()
-    for p in candidates:
+    # 1. Find I2C precision touchpad
+    for p in sorted(glob.glob("/dev/input/by-path/*i2c*event-mouse")) + sorted(glob.glob("/dev/input/event*")):
         real = os.path.realpath(p)
-        if real in seen:
-            continue
-        seen.add(real)
         try:
             fd = os.open(real, os.O_RDONLY | os.O_NONBLOCK)
         except OSError:
             continue
-        if tp_fd is None:
-            try:
-                xmin, xmax = get_abs_range(fd, ABS_MT_POSITION_X)
-                ymin, ymax = get_abs_range(fd, ABS_MT_POSITION_Y)
-                if xmax > xmin + 100 and ymax > ymin + 100:
-                    tp_fd = fd
-                    tp_bounds = (xmin, xmax, ymin, ymax)
-                    continue
-            except OSError:
-                pass
-        # Keep keyboard event devices for safety lock
-        if "kbd" in p or real != (os.path.realpath(p) if tp_fd is not None else ""):
-            if "kbd" in p:
-                kbd_fds.append(fd)
-            else:
-                os.close(fd)
-
-    # Also add platform i8042 keyboard if not already added
-    for p in sorted(glob.glob("/dev/input/by-path/*event-kbd")):
         try:
-            kbd_fds.append(os.open(os.path.realpath(p), os.O_RDONLY | os.O_NONBLOCK))
+            xmin, xmax = get_abs_range(fd, ABS_MT_POSITION_X)
+            ymin, ymax = get_abs_range(fd, ABS_MT_POSITION_Y)
+            if xmax > xmin + 100 and ymax > ymin + 100:
+                tp_fd = fd
+                tp_real = real
+                tp_bounds = (xmin, xmax, ymin, ymax)
+                break
+        except OSError:
+            pass
+        os.close(fd)
+
+    # 2. Keyboards (3.0s safety lock)
+    seen_real = {tp_real}
+    for p in sorted(glob.glob("/dev/input/by-path/*event-kbd")):
+        real = os.path.realpath(p)
+        if real in seen_real:
+            continue
+        seen_real.add(real)
+        try:
+            kbd_fds.add(os.open(real, os.O_RDONLY | os.O_NONBLOCK))
         except OSError:
             pass
 
-    return tp_fd, tp_bounds, kbd_fds
+    # 3. External mice (1.5s safety lock)
+    for p in sorted(glob.glob("/dev/input/by-path/*event-mouse")):
+        real = os.path.realpath(p)
+        if real in seen_real:
+            continue
+        seen_real.add(real)
+        try:
+            mouse_fds.add(os.open(real, os.O_RDONLY | os.O_NONBLOCK))
+        except OSError:
+            pass
+
+    return tp_fd, tp_bounds, kbd_fds, mouse_fds
 
 
 def run_bg(cmd):
@@ -82,7 +90,7 @@ def run_bg(cmd):
 
 
 def main():
-    tp_fd, (xmin, xmax, ymin, ymax), kbd_fds = find_devices()
+    tp_fd, (xmin, xmax, ymin, ymax), kbd_fds, mouse_fds = find_devices()
     if tp_fd is None:
         time.sleep(5)
         return
@@ -90,8 +98,10 @@ def main():
     xr = float(max(1, xmax - xmin))
     yr = float(max(1, ymax - ymin))
 
-    SAFETY_SEC = 3.0
-    last_activity = 0.0
+    KBD_SAFETY_SEC = 3.0
+    MOUSE_SAFETY_SEC = 1.5
+    last_kbd = 0.0
+    last_mouse = 0.0
 
     touching = False
     slot = 0
@@ -105,7 +115,23 @@ def main():
     last_top_tap = 0.0
     touch_start_time = 0.0
 
-    watch_fds = [tp_fd] + kbd_fds
+    def handle_touch_up(now):
+        nonlocal touching, zone, last_top_tap
+        if not touching:
+            return
+        if zone == "top" and not top_fired:
+            dx = abs(cur_x - start_x)
+            dy = abs(cur_y - start_y)
+            if dx < 0.08 and dy < 0.08 and (now - touch_start_time) < 0.35:
+                if (now - last_top_tap) < 0.45:
+                    run_bg(["playerctl", "play-pause"])
+                    last_top_tap = 0.0
+                else:
+                    last_top_tap = now
+        touching = False
+        zone = None
+
+    watch_fds = [tp_fd] + list(kbd_fds) + list(mouse_fds)
 
     while True:
         try:
@@ -122,12 +148,18 @@ def main():
             except OSError:
                 continue
 
-            if fd != tp_fd:
-                # Any keyboard activity triggers 3-second safety lock
+            if fd in kbd_fds:
                 for i in range(0, len(data) - EVENT_SIZE + 1, EVENT_SIZE):
                     _, _, etype, code, val = struct.unpack_from(EVENT_FMT, data, i)
                     if etype == EV_KEY and val in (1, 2):
-                        last_activity = now
+                        last_kbd = now
+                continue
+
+            if fd in mouse_fds:
+                for i in range(0, len(data) - EVENT_SIZE + 1, EVENT_SIZE):
+                    _, _, etype, code, val = struct.unpack_from(EVENT_FMT, data, i)
+                    if etype in (EV_REL, EV_KEY):
+                        last_mouse = now
                 continue
 
             # Touchpad events
@@ -152,32 +184,27 @@ def main():
                                 top_fired = False
                                 zone = None
                             elif val < 0 and touching:
-                                # Touch ended: check top-edge tap / double-tap
-                                if zone == "top" and not top_fired:
-                                    dx = abs(cur_x - start_x)
-                                    dy = abs(cur_y - start_y)
-                                    if dx < 0.05 and dy < 0.05 and (now - touch_start_time) < 0.28:
-                                        if (now - last_top_tap) < 0.38:
-                                            run_bg(["playerctl", "play-pause"])
-                                            last_top_tap = 0.0
-                                        else:
-                                            last_top_tap = now
-                                touching = False
-                                zone = None
+                                handle_touch_up(now)
 
                 elif etype == EV_KEY and code == BTN_TOUCH:
-                    if val == 0 and touching:
-                        touching = False
+                    if val == 1 and not touching:
+                        touching = True
+                        touch_start_time = now
+                        start_x = cur_x
+                        start_y = cur_y
+                        last_step_y = cur_y
+                        top_fired = False
                         zone = None
+                    elif val == 0 and touching:
+                        handle_touch_up(now)
 
                 elif etype == EV_SYN and touching:
-                    # Classify zone on first valid coordinate frame
                     if zone is None:
                         start_x = cur_x
                         start_y = cur_y
                         last_step_y = cur_y
-                        unlocked = (now - last_activity) >= SAFETY_SEC
-                        if unlocked and cur_y <= 0.13:
+                        unlocked = ((now - last_kbd) >= KBD_SAFETY_SEC) and ((now - last_mouse) >= MOUSE_SAFETY_SEC)
+                        if unlocked and cur_y <= 0.16:
                             zone = "top"
                         elif unlocked and cur_x >= 0.89:
                             zone = "right"
@@ -185,10 +212,10 @@ def main():
                             zone = "left"
                         else:
                             zone = "center"
-                            last_activity = now
+                            last_mouse = now
 
                     if zone == "center":
-                        last_activity = now
+                        last_mouse = now
                     elif zone == "right":
                         dy = last_step_y - cur_y
                         if abs(dy) >= 0.045:
@@ -199,11 +226,11 @@ def main():
                             last_step_y = cur_y
                     elif zone == "left":
                         dy = last_step_y - cur_y
-                        if abs(dy) >= 0.05:
+                        if abs(dy) >= 0.045:
                             if dy > 0:
-                                run_bg(["bash", "-c", "brightnessctl set 4%+ && qs ipc call shell osdBrightness"])
+                                run_bg(["bash", "-c", "brightnessctl -d intel_backlight set 4%+ && qs ipc call shell osdBrightness"])
                             else:
-                                run_bg(["bash", "-c", "brightnessctl set 4%- && qs ipc call shell osdBrightness"])
+                                run_bg(["bash", "-c", "brightnessctl -d intel_backlight set 4%- && qs ipc call shell osdBrightness"])
                             last_step_y = cur_y
                     elif zone == "top" and not top_fired:
                         dx = cur_x - start_x
