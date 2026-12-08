@@ -2,9 +2,16 @@ schema_version = 1
 
 [browser]
 always_show_status_bar = true
-background_opacity = 0.3
+always_show_tab_bar = false
+background_opacity = 0.552
 color_scheme = "auto"
 corner_radius_scale = 2.0
+drop_action = "move"
+expandable_folders = true
+list_icon_size = 48
+remember_folder_views = true
+show_hidden = true
+show_network = false
 show_recent = false
+show_sidebar_button = false
 sidebar_width = 160
-view_mode = "list"

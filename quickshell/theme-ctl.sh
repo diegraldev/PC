@@ -259,38 +259,60 @@ write_gtk4_glass_theme() {
 @define-color success_bg_color $success;
 @define-color success_fg_color $bg;
 
-@define-color window_bg_color rgba($bg_rgb, 0.72);
+@define-color window_bg_color rgba($bg_rgb, 0.55);
 @define-color window_fg_color $txt;
-@define-color view_bg_color rgba($bg_rgb, 0.52);
+@define-color view_bg_color rgba($bg_rgb, 0.45);
 @define-color view_fg_color $txt;
-@define-color headerbar_bg_color rgba($surf_rgb, 0.62);
+@define-color headerbar_bg_color rgba($bg_rgb, 0.70);
 @define-color headerbar_fg_color $txt;
-@define-color headerbar_backdrop_color rgba($bg_rgb, 0.55);
-@define-color headerbar_border_color rgba($bord_rgb, 0.45);
-@define-color sidebar_bg_color rgba($surf_rgb, 0.48);
+@define-color headerbar_backdrop_color rgba($bg_rgb, 0.64);
+@define-color headerbar_border_color rgba($bord_rgb, 0.35);
+@define-color sidebar_bg_color rgba($bg_rgb, 0.66);
 @define-color sidebar_fg_color $txt;
-@define-color sidebar_backdrop_color rgba($bg_rgb, 0.42);
-@define-color secondary_sidebar_bg_color rgba($surf_rgb, 0.44);
-@define-color card_bg_color rgba($surf_rgb, 0.66);
+@define-color sidebar_backdrop_color rgba($bg_rgb, 0.60);
+@define-color secondary_sidebar_bg_color rgba($bg_rgb, 0.64);
+@define-color card_bg_color rgba($surf_rgb, 0.62);
 @define-color card_fg_color $txt;
-@define-color dialog_bg_color rgba($bg_rgb, 0.90);
+@define-color dialog_bg_color rgba($bg_rgb, 0.88);
 @define-color dialog_fg_color $txt;
-@define-color popover_bg_color rgba($surf_rgb, 0.92);
+@define-color popover_bg_color rgba($surf_rgb, 0.90);
 @define-color popover_fg_color $txt;
 
 window.background {
   background-color: @window_bg_color;
 }
 
-headerbar {
+headerbar,
+.top-bar,
+toolbarview > .top-bar {
   background-color: @headerbar_bg_color;
+  background-image: none;
   box-shadow: none;
 }
 
+/* GNOME Text Editor: transparent canvas + darker frosted-glass left line-number gutter */
 textview,
 textview text {
   background-color: transparent;
   color: $txt;
+}
+
+textview border.left,
+textview border,
+gutter,
+.gutter {
+  background-color: rgba($bg_rgb, 0.70);
+  color: $mut;
+}
+
+/* Loupe Image Viewer: transparent frosted-glass canvas behind images (image itself stays 100% opaque!) */
+.image-view,
+.image-view > widget,
+lpimage,
+lpimageview,
+.transparent-bg {
+  background-color: transparent;
+  background-image: none;
 }
 EOF
 }
