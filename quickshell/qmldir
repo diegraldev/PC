@@ -5,7 +5,7 @@ Bar 1.0 Bar.qml
 CalendarPopup 1.0 CalendarPopup.qml
 BatteryPanel 1.0 BatteryPanel.qml
 MonitorPanel 1.0 MonitorPanel.qml
-ThemeRgbPanel 1.0 ThemeRgbPanel.qml
+WallpaperCarousel 1.0 WallpaperCarousel.qml
 HomePanel 1.0 HomePanel.qml
 MediaPanel 1.0 MediaPanel.qml
 Launcher 1.0 Launcher.qml
