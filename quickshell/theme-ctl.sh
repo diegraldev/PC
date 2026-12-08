@@ -373,7 +373,7 @@ EOF
 }
 
 write_ardia_theme() {
-  local bg="$1" surf="$2" surfH="$3" bord="$4" acc="$5" txt="$6" mut="$7"
+  local bg="$1" surf="$2" surfH="$3" bord="$4" acc="$5" acc2="$6" txt="$7" mut="$8"
   local dir="$HOME/.config/ardia/config/themes"
   mkdir -p "$dir"
   cat > "$dir/custom.json" <<EOF
@@ -397,6 +397,118 @@ write_ardia_theme() {
     "textPrimary": "$txt",
     "textSecondary": "$mut",
     "textTab": "$txt"
+  }
+}
+EOF
+
+  # Sync Ardia Profile "Diego" 2-color gradient stops in linux-session.json
+  local sess="$HOME/.config/ardia/Default/Ardia/linux-session.json"
+  if [ -f "$sess" ]; then
+    python3 - "$sess" "$bg" "$acc" "$acc2" <<'PYEOF' 2>/dev/null || true
+import json, sys
+path, bg_h, acc_h, acc2_h = sys.argv[1:5]
+def h2f(h):
+    h = h.lstrip('#')
+    return (int(h[0:2],16)/255.0, int(h[2:4],16)/255.0, int(h[4:6],16)/255.0)
+def mix(c1, c2, t):
+    return {
+        "r": c1[0]*(1-t) + c2[0]*t,
+        "g": c1[1]*(1-t) + c2[1]*t,
+        "b": c1[2]*(1-t) + c2[2]*t,
+        "a": 1.0,
+    }
+bg, acc, acc2 = h2f(bg_h), h2f(acc_h), h2f(acc2_h)
+stops = [
+    {"color": mix(bg, acc, 0.28), "x": 0.25, "y": 0.25},
+    {"color": mix(bg, acc2, 0.42), "x": 0.78, "y": 0.78},
+]
+with open(path, 'r', encoding='utf-8') as f:
+    data = json.load(f)
+prof = data.get("profiles", {}).get("default")
+if isinstance(prof, dict):
+    cur_color = prof.get("color", "yellow")
+    theme_obj = prof.get("theme")
+    if isinstance(theme_obj, dict):
+        theme_obj["stops"] = stops
+        theme_obj["intensity"] = 0.75
+        theme_obj["translucency"] = 1
+        theme_obj["grain"] = 0.06
+    presets = prof.get("presetThemes")
+    if isinstance(presets, dict) and isinstance(presets.get(cur_color), dict):
+        presets[cur_color]["stops"] = stops
+        presets[cur_color]["intensity"] = 0.75
+        presets[cur_color]["translucency"] = 1
+        presets[cur_color]["grain"] = 0.06
+    tmp = path + ".tmp"
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(data, f, indent=2)
+    import os
+    os.replace(tmp, path)
+PYEOF
+  fi
+}
+
+write_t3code_theme() {
+  local bg="$1" surf="$2" surfH="$3" bord="$4" acc="$5" acc2="$6" txt="$7" mut="$8" danger="$9" success="${10}"
+  cat > "$QS_DIR/t3code-theme.json" <<EOF
+{
+  "name": "Quickshell Dark",
+  "type": "dark",
+  "appearance": "dark",
+  "colors": {
+    "foreground": "$txt",
+    "descriptionForeground": "$mut",
+    "focusBorder": "$acc",
+    "editor.background": "$bg",
+    "editor.foreground": "$txt",
+    "editorLineNumber.foreground": "$mut",
+    "editor.selectionBackground": "${acc}38",
+    "editor.lineHighlightBackground": "${surf}99",
+    "sideBar.background": "$bg",
+    "sideBar.foreground": "$txt",
+    "sideBar.border": "$bord",
+    "sideBarSectionHeader.background": "$surf",
+    "sideBarSectionHeader.foreground": "$acc",
+    "activityBar.background": "$bg",
+    "activityBar.foreground": "$acc",
+    "activityBar.inactiveForeground": "$mut",
+    "activityBar.border": "$bord",
+    "titleBar.activeBackground": "$bg",
+    "titleBar.activeForeground": "$txt",
+    "titleBar.inactiveBackground": "$bg",
+    "titleBar.border": "$bord",
+    "panel.background": "$bg",
+    "panel.border": "$bord",
+    "statusBar.background": "$surf",
+    "statusBar.foreground": "$txt",
+    "statusBar.border": "$bord",
+    "tab.activeBackground": "$surf",
+    "tab.activeForeground": "$txt",
+    "tab.inactiveBackground": "$bg",
+    "tab.inactiveForeground": "$mut",
+    "tab.border": "$bord",
+    "input.background": "$surf",
+    "input.foreground": "$txt",
+    "input.border": "$bord",
+    "input.placeholderForeground": "$mut",
+    "button.background": "$acc",
+    "button.foreground": "$bg",
+    "button.hoverBackground": "$acc2",
+    "badge.background": "$acc",
+    "badge.foreground": "$bg",
+    "list.activeSelectionBackground": "$surfH",
+    "list.activeSelectionForeground": "$txt",
+    "list.hoverBackground": "$surf",
+    "list.inactiveSelectionBackground": "$surf",
+    "textLink.foreground": "$acc",
+    "textLink.activeForeground": "$acc2",
+    "editorError.foreground": "$danger",
+    "terminal.background": "$bg",
+    "terminal.foreground": "$txt",
+    "terminal.ansiGreen": "$success",
+    "terminal.ansiRed": "$danger",
+    "terminal.ansiMagenta": "$acc",
+    "terminal.ansiCyan": "$acc2"
   }
 }
 EOF
@@ -518,8 +630,9 @@ write_theme() {
   write_spotifast_theme "$bg" "$surface" "$surfaceHover" "$border" "$accent" "$accent2" "$text" "$textMuted" "$danger"
   write_gtk4_glass_theme "$bg" "$surface" "$surfaceHover" "$border" "$accent" "$text" "$textMuted" "$danger" "$success"
   write_swayimg_theme "$bg" "$surface" "$surfaceHover" "$accent" "$text"
-  write_ardia_theme "$bg" "$surface" "$surfaceHover" "$border" "$accent" "$text" "$textMuted"
+  write_ardia_theme "$bg" "$surface" "$surfaceHover" "$border" "$accent" "$accent2" "$text" "$textMuted"
   write_draw_glass_css "$bg" "$surface"
+  write_t3code_theme "$bg" "$surface" "$surfaceHover" "$border" "$accent" "$accent2" "$text" "$textMuted" "$danger" "$success"
 
   if [ "$syncRgb" = "true" ]; then
     apply_rgb_color "$accent" "$accent2"
