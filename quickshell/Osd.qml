@@ -8,22 +8,27 @@ PanelWindow {
     id: osdWin
 
     property bool showing: false
-    property bool _shown: false
     property string mode: "bar" // "bar" (volume/brightness) or "text" (bluetooth)
     property string icon: "󰕾"
     property int value: 0
     property bool muted: false
     property string labelText: ""
 
-    onShowingChanged: {
-        if (showing) { osdCloseT.stop(); _shown = true; }
-        else osdCloseT.restart();
-    }
-    Timer { id: osdCloseT; interval: 200; onTriggered: osdWin._shown = false }
+    readonly property int openHeight: 44
+    readonly property int openWidth: mode === "text" ? Math.max(240, textRow.implicitWidth + 36) : 236
 
-    visible: _shown
+    property real animHeight: showing ? openHeight : 0
+    Behavior on animHeight {
+        NumberAnimation {
+            duration: osdWin.showing ? Theme.durationSpatial : Theme.durationSpatialFast
+            easing.type: osdWin.showing ? Easing.Bezier : Easing.InCubic
+            easing.bezierCurve: Theme.curveSpatial
+        }
+    }
+
+    visible: osdWin.showing || osdWin.animHeight > 1.5
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.namespace: "quickshell-glass"
+    WlrLayershell.namespace: "quickshell-osd"
     WlrLayershell.exclusionMode: ExclusionMode.Ignore
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
@@ -35,8 +40,8 @@ PanelWindow {
         bottom: 36
     }
 
-    implicitWidth: mode === "text" ? Math.max(240, textRow.implicitWidth + 36) : 236
-    implicitHeight: 44
+    implicitWidth: openWidth
+    implicitHeight: Math.max(1, Math.round(animHeight))
     color: "transparent"
 
     Timer {
@@ -136,17 +141,20 @@ PanelWindow {
 
     Rectangle {
         anchors.fill: parent
-        radius: 16
+        radius: Math.min(22, height / 2)
+        clip: true
         color: Theme.bgTranslucent
         border.width: 1
         border.color: Theme.borderTranslucent
 
         opacity: osdWin.showing ? 1.0 : 0.0
-        transform: Translate {
-            y: osdWin.showing ? 0 : 16
-            Behavior on y { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
+        Behavior on opacity {
+            NumberAnimation {
+                duration: Theme.durationEffectsFast
+                easing.type: Easing.Bezier
+                easing.bezierCurve: Theme.curveEffects
+            }
         }
-        Behavior on opacity { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
 
         // Volume / Brightness bar layout
         RowLayout {

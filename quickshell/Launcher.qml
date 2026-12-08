@@ -116,8 +116,8 @@ PanelWindow {
             origin.y: 0
             xScale: launcherWin.open ? 1.0 : 0.88
             yScale: launcherWin.open ? 1.0 : 0.84
-            Behavior on xScale { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
-            Behavior on yScale { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+            Behavior on xScale { NumberAnimation { duration: Theme.durationSpatialFast; easing.type: Easing.Bezier; easing.bezierCurve: Theme.curveSpatial } }
+            Behavior on yScale { NumberAnimation { duration: Theme.durationSpatialFast; easing.type: Easing.Bezier; easing.bezierCurve: Theme.curveSpatial } }
         }
         Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
         Behavior on height { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }

@@ -325,6 +325,15 @@ layer-rule {
 }
 
 layer-rule {
+    match namespace="^quickshell-osd$"
+    geometry-corner-radius 22
+    background-effect {
+        blur true
+        xray true
+    }
+}
+
+layer-rule {
     match namespace="^quickshell-glass$"
     background-effect {
         blur true

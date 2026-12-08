@@ -68,7 +68,7 @@ DropPanel {
                     id: pagesRow
                     height: parent.height
                     x: -batWin.page * parent.width
-                    Behavior on x { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                    Behavior on x { NumberAnimation { duration: Theme.durationSpatial; easing.type: Easing.Bezier; easing.bezierCurve: Theme.curveSpatial } }
 
                     // PAGE 0: BATTERY
                     ColumnLayout {

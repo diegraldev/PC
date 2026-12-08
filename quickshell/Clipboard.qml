@@ -118,8 +118,8 @@ PanelWindow {
             origin.y: 0
             xScale: clipWin.positioned ? 1.0 : 0.86
             yScale: clipWin.positioned ? 1.0 : 0.82
-            Behavior on xScale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-            Behavior on yScale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            Behavior on xScale { NumberAnimation { duration: Theme.durationSpatialFast; easing.type: Easing.Bezier; easing.bezierCurve: Theme.curveSpatial } }
+            Behavior on yScale { NumberAnimation { duration: Theme.durationSpatialFast; easing.type: Easing.Bezier; easing.bezierCurve: Theme.curveSpatial } }
         }
         Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
 

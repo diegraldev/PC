@@ -201,7 +201,7 @@ DropPanel {
                     id: monPages
                     height: parent.height
                     x: -monWin.page * parent.width
-                    Behavior on x { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
+                    Behavior on x { NumberAnimation { duration: Theme.durationSpatial; easing.type: Easing.Bezier; easing.bezierCurve: Theme.curveSpatial } }
 
                     // === PAGE 0: MODERN SYSTEM GAUGES + DISK + DUAL GRAPH ===
                     ColumnLayout {

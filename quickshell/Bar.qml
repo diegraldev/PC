@@ -229,8 +229,8 @@ PanelWindow {
                         implicitHeight: 7
                         radius: 4
                         color: active ? Theme.accent : Qt.rgba(Theme.textMuted.r, Theme.textMuted.g, Theme.textMuted.b, 0.45)
-                        Behavior on implicitWidth { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                        Behavior on color { ColorAnimation { duration: 180 } }
+                        Behavior on implicitWidth { NumberAnimation { duration: Theme.durationSpatialFast; easing.type: Easing.Bezier; easing.bezierCurve: Theme.curveSpatial } }
+                        Behavior on color { ColorAnimation { duration: Theme.durationEffects } }
                         MouseArea { anchors.fill: parent; anchors.margins: -5; cursorShape: Qt.PointingHandCursor; onClicked: NiriState.focusWorkspace(modelData.idx) }
                     }
                 }
@@ -260,8 +260,8 @@ PanelWindow {
                     implicitHeight: 22
                     implicitWidth: barWin.trayExpanded ? (trayRow.implicitWidth + 8) : 0
                     clip: true
-                    Behavior on implicitWidth { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
-                    Behavior on opacity { NumberAnimation { duration: 160 } }
+                    Behavior on implicitWidth { NumberAnimation { duration: Theme.durationSpatialFast; easing.type: Easing.Bezier; easing.bezierCurve: Theme.curveSpatial } }
+                    Behavior on opacity { NumberAnimation { duration: Theme.durationEffectsFast; easing.type: Easing.Bezier; easing.bezierCurve: Theme.curveEffects } }
 
                     RowLayout {
                         id: trayRow
