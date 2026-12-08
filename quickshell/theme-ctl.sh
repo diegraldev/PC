@@ -671,9 +671,9 @@ case "$cmd" in
   wallpaper)
     img="${1:-}"
     [ -f "$img" ] || { echo "Wallpaper not found: $img" >&2; exit 1; }
-    # Diagonal line wipe transition at 144 FPS
+    # Swap underlying wallpaper cleanly (WallpaperCarousel renders the 144fps center-diagonal split on top)
     if pgrep -x awww-daemon >/dev/null 2>&1; then
-      awww img "$img" --transition-type wipe --transition-angle 30 --transition-fps 144 --transition-duration 0.70 --transition-bezier .25,1,.5,1 >/dev/null 2>&1 &
+      awww img "$img" --transition-type none >/dev/null 2>&1 &
     fi
     # Look up handcrafted theme + saved RGB profile for this wallpaper (NO matugen auto-gen)
     WT_FILE="$QS_DIR/wallpaper-themes.json"

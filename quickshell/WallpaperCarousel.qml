@@ -9,27 +9,78 @@ PanelWindow {
 
     property bool open: false
     property bool _shown: false
+    property bool animating: false
     property var wallpapers: []
     property int selectedIndex: 0
+
+    property string oldWallPath: ""
+    property string newWallPath: ""
+    property real splitProgress: 0.0
+    property real backdropOpacity: 0.0
 
     onOpenChanged: {
         if (open) {
             closeT.stop();
+            settleT.stop();
+            animating = false;
+            splitProgress = 0.0;
+            oldWallPath = Theme.wallpaper;
+            newWallPath = "";
             _shown = true;
+            backdropOpacity = 1.0;
             scanProc.running = true;
             keyCatcher.forceActiveFocus();
-        } else {
+        } else if (!animating) {
+            backdropOpacity = 0.0;
             closeT.restart();
         }
     }
 
-    Timer { id: closeT; interval: 140; onTriggered: carWin._shown = false }
+    Behavior on backdropOpacity {
+        NumberAnimation {
+            duration: carWin.open ? 180 : 220
+            easing.type: Easing.OutCubic
+        }
+    }
+
+    NumberAnimation {
+        id: splitAnim
+        target: carWin
+        property: "splitProgress"
+        from: 0.0
+        to: 1.0
+        duration: 560
+        easing.type: Easing.OutQuint
+        onFinished: settleT.restart()
+    }
+
+    // Brief settle pause after diagonal split completes so awww + themes are 100% ready,
+    // then fade backdrop out so all windows smoothly reappear with the new theme!
+    Timer {
+        id: settleT
+        interval: 90
+        onTriggered: {
+            carWin.backdropOpacity = 0.0;
+            closeT.restart();
+        }
+    }
+
+    Timer {
+        id: closeT
+        interval: 230
+        onTriggered: {
+            carWin._shown = false;
+            carWin.animating = false;
+            carWin.open = false;
+            carWin.splitProgress = 0.0;
+        }
+    }
 
     visible: _shown
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "quickshell-carousel"
     WlrLayershell.exclusionMode: ExclusionMode.Ignore
-    WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: (open && !animating) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     anchors {
         top: true
@@ -41,10 +92,19 @@ PanelWindow {
     color: "transparent"
 
     function pickWallpaper(idx) {
-        if (idx < 0 || idx >= wallpapers.length) return;
+        if (animating || idx < 0 || idx >= wallpapers.length) return;
         const path = wallpapers[idx];
-        carWin.open = false;
+        if (path === Theme.wallpaper) {
+            carWin.open = false;
+            return;
+        }
+        carWin.newWallPath = path;
+        carWin.animating = true;
+        carWin.splitProgress = 0.0;
+        // Apply underlying wallpaper + handcrafted theme + saved RGB profile right away
         Theme.setWallpaper(path);
+        // Launch 144fps center-outward diagonal split animation!
+        splitAnim.restart();
     }
 
     function shortName(path) {
@@ -77,26 +137,86 @@ PanelWindow {
         }
     }
 
-    // Subtle dark scrim — click anywhere outside to close
-    Rectangle {
+    // === LAYER 1: Pure full-screen current wallpaper (hides all windows cleanly while choosing!) ===
+    Item {
         anchors.fill: parent
-        color: Qt.rgba(0, 0, 0, carWin.open ? 0.42 : 0.0)
-        Behavior on color { ColorAnimation { duration: 150 } }
-        MouseArea { anchors.fill: parent; onClicked: carWin.open = false }
+        opacity: carWin.backdropOpacity
+
+        Rectangle {
+            anchors.fill: parent
+            color: Theme.bg
+        }
+
+        Image {
+            anchors.fill: parent
+            source: carWin.oldWallPath !== "" ? ("file://" + carWin.oldWallPath) : ""
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: false
+        }
+
+        // === LAYER 2: Center-outward diagonal split expanding BOTH upward & downward! ===
+        Item {
+            id: diagCurtain
+            visible: carWin.animating && carWin.newWallPath !== ""
+            readonly property real diagLen: Math.sqrt(carWin.width * carWin.width + carWin.height * carWin.height) * 1.15
+            anchors.centerIn: parent
+            width: diagLen
+            height: Math.max(2, diagLen * carWin.splitProgress)
+            rotation: -28
+            clip: true
+
+            // Counter-rotated new wallpaper (100% upright & pixel-aligned!)
+            Image {
+                anchors.centerIn: parent
+                width: carWin.width
+                height: carWin.height
+                rotation: 28
+                source: carWin.newWallPath !== "" ? ("file://" + carWin.newWallPath) : ""
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: false
+            }
+
+            // Crisp glowing diagonal accent edges expanding outward
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                height: 3
+                color: Theme.accent
+                opacity: Math.max(0.0, 1.0 - carWin.splitProgress * 1.1)
+            }
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: 3
+                color: Theme.accent
+                opacity: Math.max(0.0, 1.0 - carWin.splitProgress * 1.1)
+            }
+        }
+
+        // Click anywhere on the pure wallpaper to cancel/close
+        MouseArea {
+            anchors.fill: parent
+            enabled: !carWin.animating
+            onClicked: carWin.open = false
+        }
     }
 
+    // === LAYER 3: Compact diagonal wallpaper bars near the bottom edge ===
     Item {
         id: keyCatcher
         anchors.fill: parent
         focus: true
 
-        Keys.onEscapePressed: carWin.open = false
-        Keys.onLeftPressed: carWin.selectedIndex = Math.max(0, carWin.selectedIndex - 1)
-        Keys.onRightPressed: carWin.selectedIndex = Math.min(carWin.wallpapers.length - 1, carWin.selectedIndex + 1)
+        Keys.onEscapePressed: if (!carWin.animating) carWin.open = false
+        Keys.onLeftPressed: if (!carWin.animating) carWin.selectedIndex = Math.max(0, carWin.selectedIndex - 1)
+        Keys.onRightPressed: if (!carWin.animating) carWin.selectedIndex = Math.min(carWin.wallpapers.length - 1, carWin.selectedIndex + 1)
         Keys.onReturnPressed: carWin.pickWallpaper(carWin.selectedIndex)
         Keys.onEnterPressed: carWin.pickWallpaper(carWin.selectedIndex)
 
         WheelHandler {
+            enabled: !carWin.animating
             acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
             onWheel: ev => {
                 const d = (ev.angleDelta.x !== 0) ? ev.angleDelta.x : ev.angleDelta.y;
@@ -105,24 +225,25 @@ PanelWindow {
             }
         }
 
-        // Centered floating diagonal parallelogram strip
         Item {
             id: stripWrap
-            anchors.centerIn: parent
-            width: Math.min(parent.width - 120, sliceRow.implicitWidth + 90)
-            height: 360
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 44
+            width: Math.min(parent.width - 100, sliceRow.implicitWidth + 70)
+            height: 245
 
-            opacity: carWin.open ? 1.0 : 0.0
+            opacity: (carWin.open && !carWin.animating) ? 1.0 : 0.0
             transform: Translate {
-                y: carWin.open ? 0 : 18
-                Behavior on y { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                y: (carWin.open && !carWin.animating) ? 0 : 28
+                Behavior on y { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
             }
-            Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
 
             Row {
                 id: sliceRow
                 anchors.centerIn: parent
-                spacing: 14
+                spacing: 11
 
                 Repeater {
                     model: carWin.wallpapers
@@ -134,48 +255,46 @@ PanelWindow {
                         readonly property bool active: index === carWin.selectedIndex
                         readonly property bool isCurrent: modelData === Theme.wallpaper
 
-                        width: active ? 290 : 138
-                        height: active ? 320 : 276
+                        width: active ? 210 : 104
+                        height: active ? 225 : 192
                         anchors.verticalCenter: parent.verticalCenter
                         z: active ? 10 : 1
 
-                        Behavior on width { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
-                        Behavior on height { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
+                        Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                        Behavior on height { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
 
-                        // Diagonal parallelogram container (pure GPU Matrix4x4 skew!)
                         Rectangle {
                             id: slantBox
                             anchors.fill: parent
-                            radius: 14
+                            radius: 12
                             clip: true
                             color: Theme.bg
-                            border.width: cardSlot.active ? 2.5 : 1
+                            border.width: cardSlot.active ? 2.2 : 1
                             border.color: cardSlot.active ? Theme.accent : Theme.borderTranslucent
 
                             transform: Matrix4x4 {
                                 matrix: Qt.matrix4x4(
-                                    1, -0.22, 0, 32,
+                                    1, -0.22, 0, 22,
                                     0,  1,    0, 0,
                                     0,  0,    1, 0,
                                     0,  0,    0, 1
                                 )
                             }
 
-                            // Counter-skewed image so wallpaper art stays completely upright & undistorted!
                             Image {
                                 anchors.centerIn: parent
-                                width: parent.width + 110
-                                height: parent.height + 20
+                                width: parent.width + 86
+                                height: parent.height + 16
                                 source: "file://" + cardSlot.modelData
                                 fillMode: Image.PreserveAspectCrop
                                 asynchronous: true
-                                sourceSize.width: 640
-                                opacity: cardSlot.active ? 1.0 : 0.65
-                                Behavior on opacity { NumberAnimation { duration: 140 } }
+                                sourceSize.width: 512
+                                opacity: cardSlot.active ? 1.0 : 0.68
+                                Behavior on opacity { NumberAnimation { duration: 130 } }
 
                                 transform: Matrix4x4 {
                                     matrix: Qt.matrix4x4(
-                                        1, 0.22, 0, -32,
+                                        1, 0.22, 0, -22,
                                         0, 1,    0, 0,
                                         0, 0,    1, 0,
                                         0, 0,    0, 1
@@ -183,12 +302,11 @@ PanelWindow {
                                 }
                             }
 
-                            // Bottom dark gradient + title pill
                             Rectangle {
                                 anchors.left: parent.left
                                 anchors.right: parent.right
                                 anchors.bottom: parent.bottom
-                                height: 58
+                                height: 46
                                 gradient: Gradient {
                                     GradientStop { position: 0.0; color: "transparent" }
                                     GradientStop { position: 1.0; color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.88) }
@@ -198,13 +316,12 @@ PanelWindow {
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 anchors.bottom: parent.bottom
-                                anchors.bottomMargin: 12
-                                text: carWin.shortName(cardSlot.modelData) + (cardSlot.isCurrent ? "  ●" : "")
+                                anchors.bottomMargin: 9
+                                text: carWin.shortName(cardSlot.modelData) + (cardSlot.isCurrent ? " ●" : "")
                                 font.family: Theme.fontFamily
-                                font.pixelSize: cardSlot.active ? 12 : 10
+                                font.pixelSize: cardSlot.active ? 11 : 9
                                 font.bold: true
                                 color: cardSlot.active ? Theme.accent : Theme.text
-                                // Counter-skew text so it stays upright
                                 transform: Matrix4x4 {
                                     matrix: Qt.matrix4x4(
                                         1, 0.22, 0, 0,
@@ -217,6 +334,7 @@ PanelWindow {
 
                             MouseArea {
                                 anchors.fill: parent
+                                enabled: !carWin.animating
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onEntered: carWin.selectedIndex = cardSlot.index
@@ -227,14 +345,13 @@ PanelWindow {
                 }
             }
 
-            // Subtle hint pill underneath
             Rectangle {
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: parent.bottom
-                anchors.bottomMargin: -22
-                implicitWidth: hintTxt.implicitWidth + 24
-                implicitHeight: 26
-                radius: 13
+                anchors.bottomMargin: -24
+                implicitWidth: hintTxt.implicitWidth + 22
+                implicitHeight: 24
+                radius: 12
                 color: Theme.bgTranslucent
                 border.width: 1
                 border.color: Theme.borderTranslucent
@@ -244,7 +361,7 @@ PanelWindow {
                     anchors.centerIn: parent
                     text: "← → Navigate  ·  Click / Enter Apply  ·  Esc Close"
                     font.family: Theme.fontFamily
-                    font.pixelSize: 10
+                    font.pixelSize: 9
                     color: Theme.textMuted
                 }
             }
