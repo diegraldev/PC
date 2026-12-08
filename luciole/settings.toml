@@ -1,0 +1,10 @@
+schema_version = 1
+
+[browser]
+always_show_status_bar = true
+background_opacity = 0.3
+color_scheme = "auto"
+corner_radius_scale = 2.0
+show_recent = false
+sidebar_width = 160
+view_mode = "list"

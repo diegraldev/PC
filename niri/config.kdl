@@ -190,7 +190,7 @@ binds {
 
     // Common KDE application launcher shortcuts, now handled by Niri.
     Ctrl+Alt+K { spawn-sh "gtk-launch org.kde.konsole"; }
-    Mod+E hotkey-overlay-title="Run: gtk-launch org.kde.dolphin" { spawn-sh "gtk-launch org.kde.dolphin"; }
+    Mod+E hotkey-overlay-title="Run: Luciole" { spawn "luciole"; }
     Ctrl+Alt+E { spawn-sh "gtk-launch org.kde.plasma.emojier"; }
 
     // Core window behavior.

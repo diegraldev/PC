@@ -202,6 +202,48 @@ fish_style_pwd_dir_length = 2
 EOF
 }
 
+write_luciole_theme() {
+  local bg="$1" surf="$2" surfH="$3" bord="$4" acc="$5" acc2="$6" txt="$7" mut="$8" danger="$9"
+  mkdir -p "$HOME/.config/luciole"
+  cat > "$HOME/.config/luciole/colors.toml" <<EOF
+[colors]
+primary = "$acc"
+on_primary = "$bg"
+primary_container = "$surfH"
+on_primary_container = "$txt"
+
+secondary = "$acc2"
+on_secondary = "$bg"
+secondary_container = "$surf"
+on_secondary_container = "$txt"
+
+tertiary = "$acc2"
+on_tertiary = "$bg"
+tertiary_container = "$surfH"
+on_tertiary_container = "$txt"
+
+surface = "$bg"
+on_surface = "$txt"
+on_surface_variant = "$mut"
+
+surface_container_low = "$bg"
+surface_container = "$surf"
+surface_container_high = "$surfH"
+surface_container_highest = "$bord"
+
+outline_variant = "$bord"
+shadow = "$bg"
+scrim = "#000000"
+hover = "$acc"
+on_hover = "$bg"
+
+error = "$danger"
+on_error = "$bg"
+error_container = "$surfH"
+on_error_container = "$danger"
+EOF
+}
+
 write_theme() {
   local name="$1" bg="$2" bgAlpha="$3" surface="$4" surfaceHover="$5"
   local border="$6" accent="$7" accent2="$8" text="$9" textMuted="${10}"
@@ -244,6 +286,7 @@ write_theme() {
   write_btop_theme "$bg" "$surface" "$border" "$accent" "$accent2" "$text" "$textMuted" "$danger" "$success"
   write_fastfetch_accent "$accent" "$accent2" "$text" "$textMuted"
   write_starship_theme "$bg" "$surface" "$accent" "$accent2" "$text" "$danger"
+  write_luciole_theme "$bg" "$surface" "$surfaceHover" "$border" "$accent" "$accent2" "$text" "$textMuted" "$danger"
 
   if [ "$syncRgb" = "true" ]; then
     apply_rgb_color "$accent" "$accent2"
