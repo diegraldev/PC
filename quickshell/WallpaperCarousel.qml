@@ -274,7 +274,7 @@ PanelWindow {
 
                             transform: Matrix4x4 {
                                 matrix: Qt.matrix4x4(
-                                    1, -0.22, 0, 22,
+                                    1,  0.22, 0, -22,
                                     0,  1,    0, 0,
                                     0,  0,    1, 0,
                                     0,  0,    0, 1
@@ -294,10 +294,10 @@ PanelWindow {
 
                                 transform: Matrix4x4 {
                                     matrix: Qt.matrix4x4(
-                                        1, 0.22, 0, -22,
-                                        0, 1,    0, 0,
-                                        0, 0,    1, 0,
-                                        0, 0,    0, 1
+                                        1, -0.22, 0, 22,
+                                        0, 1,     0, 0,
+                                        0, 0,     1, 0,
+                                        0, 0,     0, 1
                                     )
                                 }
                             }
@@ -324,10 +324,10 @@ PanelWindow {
                                 color: cardSlot.active ? Theme.accent : Theme.text
                                 transform: Matrix4x4 {
                                     matrix: Qt.matrix4x4(
-                                        1, 0.22, 0, 0,
-                                        0, 1,    0, 0,
-                                        0, 0,    1, 0,
-                                        0, 0,    0, 1
+                                        1, -0.22, 0, 0,
+                                        0, 1,     0, 0,
+                                        0, 0,     1, 0,
+                                        0, 0,     0, 1
                                     )
                                 }
                             }
