@@ -40,12 +40,16 @@ PanelWindow {
     WlrLayershell.namespace: "quickshell-bar"
     color: "transparent"
 
-    readonly property string activeIconName: {
+    readonly property string activeIconSource: {
         const id = NiriState.activeAppId;
         if (!id || id === "") return "";
+        if (id === "tldraw-studio" || id === "draw") return "file:///home/diegral/Projects/tldraw-studio/icon.svg";
         const entry = DesktopEntries.heuristicLookup(id);
-        if (entry && entry.icon) return entry.icon;
-        return id.toLowerCase();
+        if (entry && entry.icon) {
+            if (entry.icon.startsWith("/")) return "file://" + entry.icon;
+            return Quickshell.iconPath(entry.icon, true);
+        }
+        return Quickshell.iconPath(id.toLowerCase(), true);
     }
 
     // Music-only MPRIS filter (Spotifast, ZapFast, Spotify, etc. — ignores browser videos!)
@@ -235,12 +239,12 @@ PanelWindow {
                 }
             }
 
-            Rectangle { visible: barWin.activeIconName !== ""; width: 1; height: 14; color: Theme.borderTranslucent }
+            Rectangle { visible: barWin.activeIconSource !== ""; width: 1; height: 14; color: Theme.borderTranslucent }
 
             Item {
-                visible: barWin.activeIconName !== ""
+                visible: barWin.activeIconSource !== ""
                 implicitWidth: 20; implicitHeight: 20
-                IconImage { anchors.centerIn: parent; implicitSize: 17; source: Quickshell.iconPath(barWin.activeIconName, true) }
+                IconImage { anchors.centerIn: parent; implicitSize: 17; source: barWin.activeIconSource }
             }
 
             RowLayout {

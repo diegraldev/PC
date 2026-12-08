@@ -1,0 +1,11 @@
+[Unit]
+Description=Touchpad Edge Controls (Volume / Brightness / Media) with 3s Safety Lock
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/python3 /home/diegral/.local/bin/trackpad-edge.py
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

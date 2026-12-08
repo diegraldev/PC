@@ -215,7 +215,8 @@ binds {
     Mod+M { maximize-window-to-edges; }
     // Floating-window toggle: Mod+Alt+Space (Meta+V is kept for the clipboard).
     Mod+Alt+Space { toggle-window-floating; }
-    Mod+W { toggle-column-tabbed-display; }
+    Mod+W { spawn-sh "qs ipc call shell themes"; }
+    Mod+Shift+W { toggle-column-tabbed-display; }
     Mod+Minus { set-column-width "-10%"; }
     Mod+Equal { set-column-width "+10%"; }
     // Mover la columna enfocada a otro monitor (antes en Mod+Ctrl).

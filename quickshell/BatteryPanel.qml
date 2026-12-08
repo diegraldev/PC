@@ -8,7 +8,7 @@ DropPanel {
     id: batWin
 
     panelWidth: 320
-    panelHeight: 240
+    panelHeight: 290
     alignLeft: true
     leftOffset: 10
 
@@ -19,6 +19,8 @@ DropPanel {
     property bool msiEcPresent: false
     property string msiShiftMode: "comfort"
     property string msiFanMode: "auto"
+    property bool msiCoolerBoost: false
+    property int chargeLimit: 100
     property string batHealth: "--%"
 
     readonly property var bat: UPower.displayDevice
@@ -37,18 +39,23 @@ DropPanel {
             "  [ $ed -gt 0 ] && h=\"$((ef*100/ed))%\"; " +
             "fi; " +
             "if [ -d /sys/devices/platform/msi-ec ]; then " +
-            "  m=1; sm=$(cat /sys/devices/platform/msi-ec/shift_mode 2>/dev/null || echo comfort); fm=$(cat /sys/devices/platform/msi-ec/fan_mode 2>/dev/null || echo auto); " +
-            "else m=0; sm=off; fm=off; fi; " +
-            "printf '%s|%s|%s|%s\\n' \"$h\" \"$m\" \"$sm\" \"$fm\""
+            "  m=1; sm=$(cat /sys/devices/platform/msi-ec/shift_mode 2>/dev/null || echo comfort); " +
+            "  fm=$(cat /sys/devices/platform/msi-ec/fan_mode 2>/dev/null || echo auto); " +
+            "  cb=$(cat /sys/devices/platform/msi-ec/cooler_boost 2>/dev/null || echo off); " +
+            "else m=0; sm=off; fm=off; cb=off; fi; " +
+            "cl=$(cat /sys/class/power_supply/BAT1/charge_control_end_threshold 2>/dev/null || echo 100); " +
+            "printf '%s|%s|%s|%s|%s|%s\\n' \"$h\" \"$m\" \"$sm\" \"$fm\" \"$cb\" \"$cl\""
         ]
         stdout: SplitParser {
             onRead: line => {
                 const p = line.trim().split("|");
-                if (p.length >= 4) {
+                if (p.length >= 6) {
                     batWin.batHealth = p[0];
                     batWin.msiEcPresent = (p[1] === "1");
                     batWin.msiShiftMode = p[2];
                     batWin.msiFanMode = p[3];
+                    batWin.msiCoolerBoost = (p[4] === "on");
+                    batWin.chargeLimit = parseInt(p[5]) || 100;
                 }
             }
         }
@@ -124,12 +131,62 @@ DropPanel {
                                         model: ["eco", "comfort", "sport", "turbo"]
                                         delegate: Rectangle {
                                             required property string modelData
-                                            Layout.fillWidth: true; implicitHeight: 30; radius: 9
+                                            Layout.fillWidth: true; implicitHeight: 28; radius: 8
                                             color: batWin.msiShiftMode === modelData ? Theme.accent : Theme.bgTranslucent
-                                            Text { anchors.centerIn: parent; text: modelData; font.family: Theme.fontFamily; font.pixelSize: 11; font.bold: true; color: batWin.msiShiftMode === modelData ? Theme.bg : Theme.text }
+                                            Text { anchors.centerIn: parent; text: modelData.toUpperCase(); font.family: Theme.fontFamily; font.pixelSize: 10; font.bold: true; color: batWin.msiShiftMode === modelData ? Theme.bg : Theme.text }
                                             MouseArea {
                                                 anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                                                 onClicked: { batWin.msiShiftMode = modelData; Quickshell.execDetached(["bash", "-c", "echo " + modelData + " > /sys/devices/platform/msi-ec/shift_mode"]); }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Fan Mode + Cooler Boost
+                                RowLayout {
+                                    visible: batWin.msiEcPresent; Layout.fillWidth: true; spacing: 6
+                                    Repeater {
+                                        model: ["auto", "silent", "advanced"]
+                                        delegate: Rectangle {
+                                            required property string modelData
+                                            Layout.fillWidth: true; implicitHeight: 24; radius: 7
+                                            color: batWin.msiFanMode === modelData ? Theme.accent2 : Theme.bgTranslucent
+                                            Text { anchors.centerIn: parent; text: modelData; font.family: Theme.fontFamily; font.pixelSize: 9; font.bold: true; color: batWin.msiFanMode === modelData ? Theme.bg : Theme.text }
+                                            MouseArea {
+                                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                                onClicked: { batWin.msiFanMode = modelData; Quickshell.execDetached(["bash", "-c", "echo " + modelData + " > /sys/devices/platform/msi-ec/fan_mode"]); }
+                                            }
+                                        }
+                                    }
+                                    Rectangle {
+                                        implicitWidth: 66; implicitHeight: 24; radius: 7
+                                        color: batWin.msiCoolerBoost ? Theme.danger : Theme.bgTranslucent
+                                        Text { anchors.centerIn: parent; text: "󰈐 MAX"; font.family: Theme.fontFamily; font.pixelSize: 9; font.bold: true; color: batWin.msiCoolerBoost ? Theme.bg : Theme.text }
+                                        MouseArea {
+                                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                batWin.msiCoolerBoost = !batWin.msiCoolerBoost;
+                                                Quickshell.execDetached(["bash", "-c", "echo " + (batWin.msiCoolerBoost ? "on" : "off") + " > /sys/devices/platform/msi-ec/cooler_boost"]);
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Battery Charge Limit (60 / 80 / 100%)
+                                RowLayout {
+                                    visible: batWin.msiEcPresent; Layout.fillWidth: true; spacing: 6
+                                    Text { text: "Charge max"; font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.textMuted }
+                                    Item { Layout.fillWidth: true }
+                                    Repeater {
+                                        model: [60, 80, 100]
+                                        delegate: Rectangle {
+                                            required property int modelData
+                                            implicitWidth: 42; implicitHeight: 22; radius: 6
+                                            color: batWin.chargeLimit === modelData ? Theme.success : Theme.bgTranslucent
+                                            Text { anchors.centerIn: parent; text: modelData + "%"; font.family: Theme.fontFamily; font.pixelSize: 9; font.bold: true; color: batWin.chargeLimit === modelData ? Theme.bg : Theme.text }
+                                            MouseArea {
+                                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                                onClicked: { batWin.chargeLimit = modelData; Quickshell.execDetached(["bash", "-c", "echo " + modelData + " > /sys/class/power_supply/BAT1/charge_control_end_threshold"]); }
                                             }
                                         }
                                     }

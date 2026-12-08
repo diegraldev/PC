@@ -20,6 +20,9 @@ DropPanel {
     property bool vpnExpanded: false
     property bool netExpanded: false
     property bool rgbExpanded: false
+    property bool lsExpanded: false
+    property bool lsActive: false
+    property var lsPeers: []
 
     // Hardware RGB state (reads live from sysfs when RGB drawer opens)
     property int kbdMode: 1
@@ -116,23 +119,48 @@ DropPanel {
         vpnExpanded = (which === "vpn") ? !vpnExpanded : false;
         netExpanded = (which === "net") ? !netExpanded : false;
         rgbExpanded = (which === "rgb") ? !rgbExpanded : false;
+        lsExpanded = (which === "ls") ? !lsExpanded : false;
 
         if (audioExpanded) audioDetailProc.running = true;
         if (btExpanded) btListProc.running = true;
         if (vpnExpanded) vpnStatusProc.running = true;
         if (netExpanded) netListProc.running = true;
         if (rgbExpanded) rgbReadProc.running = true;
+        if (lsExpanded) lsStatusProc.running = true;
     }
 
     onOpenChanged: {
         if (open) {
             baseProc.running = true;
             vpnStatusProc.running = true;
+            lsStatusProc.running = true;
             heroCanvas.loadImage(Theme.wallpaper !== "" ? ("file://" + Theme.wallpaper) : "");
             if (audioExpanded) audioDetailProc.running = true;
             if (btExpanded) btListProc.running = true;
             if (netExpanded) netListProc.running = true;
         }
+    }
+
+    Process {
+        id: lsStatusProc
+        command: ["bash", "-c",
+            "systemctl --user is-active --quiet localsend-daemon.service && echo 'ACTIVE|1' || echo 'ACTIVE|0'; " +
+            "if [ -f /tmp/localsend-peers.json ]; then " +
+            "  jq -r '.[] | \"PEER|\\(.alias)|\\(.ip)|\\(.port)|\\(.protocol)|\\(.deviceType)\"' /tmp/localsend-peers.json 2>/dev/null; " +
+            "fi"
+        ]
+        property var _buf: []
+        onRunningChanged: if (running) _buf = []
+        stdout: SplitParser {
+            onRead: line => {
+                const p = line.trim().split("|");
+                if (p[0] === "ACTIVE") homeWin.lsActive = (p[1] === "1");
+                else if (p[0] === "PEER" && p.length >= 6) {
+                    lsStatusProc._buf.push({ alias: p[1], ip: p[2], port: p[3], proto: p[4], dtype: p[5] });
+                }
+            }
+        }
+        onExited: homeWin.lsPeers = lsStatusProc._buf.slice()
     }
 
     Process {
@@ -633,9 +661,8 @@ DropPanel {
                 }
             }
 
-            // Network Tile (Row 3)
+            // Network Tile (Row 3, Left)
             Rectangle {
-                Layout.columnSpan: 2
                 Layout.fillWidth: true; implicitHeight: 54; radius: 13
                 color: homeWin.wifiEnabled ? Qt.rgba(Theme.accent2.r, Theme.accent2.g, Theme.accent2.b, 0.20) : Theme.surfaceTranslucent
                 border.width: homeWin.netExpanded ? 1 : 0; border.color: Theme.accent2
@@ -663,6 +690,43 @@ DropPanel {
                         implicitWidth: 26; implicitHeight: 34; radius: 8; color: netCM.containsMouse ? Theme.surfaceHover : "transparent"
                         Text { anchors.centerIn: parent; text: homeWin.netExpanded ? "󰅃" : "󰅀"; font.family: Theme.fontFamily; font.pixelSize: 14; color: Theme.textMuted }
                         MouseArea { id: netCM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: homeWin.toggleDrawer("net") }
+                    }
+                }
+            }
+
+            // LocalSend Tile (Row 3, Right — Toggle ON/OFF + Send Files Drawer!)
+            Rectangle {
+                Layout.fillWidth: true; implicitHeight: 54; radius: 13
+                color: homeWin.lsActive ? Qt.rgba(Theme.success.r, Theme.success.g, Theme.success.b, 0.20) : Theme.surfaceTranslucent
+                border.width: homeWin.lsExpanded ? 1 : 0; border.color: Theme.success
+                Behavior on color { ColorAnimation { duration: 150 } }
+
+                RowLayout {
+                    anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 8; spacing: 6
+                    Item {
+                        Layout.fillWidth: true; Layout.fillHeight: true
+                        RowLayout {
+                            anchors.fill: parent; spacing: 10
+                            Text { text: "󰒍"; font.family: Theme.fontFamily; font.pixelSize: 18; color: homeWin.lsActive ? Theme.success : Theme.textMuted }
+                            ColumnLayout {
+                                Layout.fillWidth: true; spacing: 1
+                                Text { text: "LocalSend"; font.family: Theme.fontFamily; font.pixelSize: 11; font.bold: true; color: Theme.text }
+                                Text { text: homeWin.lsActive ? (homeWin.lsPeers.length + " nearby") : "Off"; font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.textMuted; elide: Text.ElideRight; Layout.fillWidth: true }
+                            }
+                        }
+                        MouseArea {
+                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                homeWin.lsActive = !homeWin.lsActive;
+                                Quickshell.execDetached(["systemctl", "--user", homeWin.lsActive ? "start" : "stop", "localsend-daemon.service"]);
+                                lsRefreshT.restart();
+                            }
+                        }
+                    }
+                    Rectangle {
+                        implicitWidth: 26; implicitHeight: 34; radius: 8; color: lsCM.containsMouse ? Theme.surfaceHover : "transparent"
+                        Text { anchors.centerIn: parent; text: homeWin.lsExpanded ? "󰅃" : "󰅀"; font.family: Theme.fontFamily; font.pixelSize: 14; color: Theme.textMuted }
+                        MouseArea { id: lsCM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: homeWin.toggleDrawer("ls") }
                     }
                 }
             }
@@ -884,6 +948,58 @@ DropPanel {
                             Text { text: modelData.ip; font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.textMuted }
                         }
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Quickshell.execDetached(["wl-copy", modelData.ip]) }
+                    }
+                }
+            }
+        }
+
+        // === EXPANDED DRAWER: LOCALSEND ===
+        Rectangle {
+            visible: homeWin.lsExpanded
+            Layout.fillWidth: true; implicitHeight: 148; radius: 13; color: Theme.surfaceTranslucent
+            Timer { id: lsRefreshT; interval: 900; onTriggered: lsStatusProc.running = true }
+
+            ColumnLayout {
+                anchors.fill: parent; anchors.margins: 10; spacing: 6
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text { text: "LocalSend · Click device to send file"; font.family: Theme.fontFamily; font.pixelSize: 10; font.bold: true; color: Theme.textMuted; Layout.fillWidth: true; elide: Text.ElideRight }
+                    Rectangle {
+                        implicitWidth: 54; implicitHeight: 20; radius: 6; color: Theme.bgTranslucent
+                        Text { anchors.centerIn: parent; text: "Refresh"; font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.success }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: lsStatusProc.running = true }
+                    }
+                }
+                Text {
+                    visible: !homeWin.lsActive || homeWin.lsPeers.length === 0
+                    Layout.fillWidth: true; Layout.fillHeight: true; verticalAlignment: Text.AlignVCenter; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
+                    text: !homeWin.lsActive ? "LocalSend is Off. Click the tile to turn it On." : "Listening on LAN... Open LocalSend on your phone or PC."
+                    font.family: Theme.fontFamily; font.pixelSize: 10; color: Theme.textMuted
+                }
+                ListView {
+                    visible: homeWin.lsActive && homeWin.lsPeers.length > 0
+                    Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 4
+                    model: homeWin.lsPeers
+                    delegate: Rectangle {
+                        required property var modelData
+                        width: ListView.view.width; implicitHeight: 30; radius: 8
+                        color: lsDM.containsMouse ? Theme.surfaceHover : Theme.bgTranslucent
+                        RowLayout {
+                            anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8; spacing: 8
+                            Text {
+                                text: modelData.dtype === "mobile" ? "󰄜" : (modelData.dtype === "tablet" ? "󰓶" : "󰌢")
+                                font.family: Theme.fontFamily; font.pixelSize: 13; color: Theme.success
+                            }
+                            Text { Layout.fillWidth: true; elide: Text.ElideRight; text: modelData.alias; font.family: Theme.fontFamily; font.pixelSize: 10; font.bold: true; color: Theme.text }
+                            Text { text: "Send 󰒍"; font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.accent }
+                        }
+                        MouseArea {
+                            id: lsDM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                homeWin.open = false;
+                                Quickshell.execDetached(["python3", Quickshell.env("HOME") + "/.local/bin/localsend-daemon.py", "send", modelData.ip, String(modelData.port), modelData.proto]);
+                            }
+                        }
                     }
                 }
             }
