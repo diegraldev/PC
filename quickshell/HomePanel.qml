@@ -7,18 +7,83 @@ import Quickshell.Io
 DropPanel {
     id: homeWin
 
+    signal openThemes()
+
     panelWidth: 380
     // Responsive exact height hugging content — ZERO wasted empty bottom space!
-    panelHeight: Math.min(640, homeCol.implicitHeight + 28)
+    panelHeight: Math.min(680, homeCol.implicitHeight + 28)
     rightOffset: 10
-
-    Behavior on panelHeight { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
     property bool audioExpanded: false
     property bool brightExpanded: false
     property bool btExpanded: false
     property bool vpnExpanded: false
     property bool netExpanded: false
+    property bool rgbExpanded: false
+
+    // Hardware RGB state (reads live from sysfs when RGB drawer opens)
+    property int kbdMode: 1
+    property int kbdSpeed: 0
+    property int kbdBright: 9
+    property int mouseEffect: 1
+    property int mouseSpeed: 0
+    property int mouseBright: 100
+    property color pickedColor: "#7e26ff"
+    property bool rgbSavedFlash: false
+
+    function toHex6(c) {
+        const r = Math.round(c.r * 255).toString(16).padStart(2, "0");
+        const g = Math.round(c.g * 255).toString(16).padStart(2, "0");
+        const b = Math.round(c.b * 255).toString(16).padStart(2, "0");
+        return r + g + b;
+    }
+
+    function applyRgbNow() {
+        const h1 = toHex6(pickedColor);
+        Quickshell.execDetached([Theme.themeCtl, "rgb-set", "kbd", String(kbdMode), String(kbdSpeed), String(kbdBright), h1, h1]);
+        Quickshell.execDetached([Theme.themeCtl, "rgb-set", "mouse", String(mouseEffect), String(mouseSpeed), String(mouseBright), h1, h1]);
+    }
+
+    function saveRgbForWallpaper() {
+        const h1 = toHex6(pickedColor);
+        Quickshell.execDetached([
+            Theme.themeCtl, "save-wallpaper-rgb",
+            String(kbdMode), String(kbdSpeed), String(kbdBright), h1,
+            String(mouseEffect), String(mouseSpeed), String(mouseBright), h1
+        ]);
+        rgbSavedFlash = true;
+        rgbFlashTimer.restart();
+    }
+
+    Timer { id: rgbFlashTimer; interval: 1600; onTriggered: homeWin.rgbSavedFlash = false }
+
+    Process {
+        id: rgbReadProc
+        command: ["bash", "-c",
+            "km=$(cat /sys/class/leds/msi::kbd_backlight/mode 2>/dev/null || echo 1); " +
+            "ks=$(cat /sys/class/leds/msi::kbd_backlight/speed 2>/dev/null || echo 0); " +
+            "kb=$(cat /sys/class/leds/msi::kbd_backlight/brightness 2>/dev/null || echo 9); " +
+            "kc=$(cut -d, -f1 /sys/class/leds/msi::kbd_backlight/colors 2>/dev/null || echo 7e26ff); " +
+            "me=$(cat /sys/class/leds/razer::logo_backlight/effect 2>/dev/null || echo 1); " +
+            "ms=$(cat /sys/class/leds/razer::logo_backlight/speed 2>/dev/null || echo 0); " +
+            "mb=$(cat /sys/class/leds/razer::logo_backlight/brightness 2>/dev/null || echo 100); " +
+            "printf '%s|%s|%s|%s|%s|%s|%s\\n' \"$km\" \"$ks\" \"$kb\" \"$kc\" \"$me\" \"$ms\" \"$mb\""
+        ]
+        stdout: SplitParser {
+            onRead: line => {
+                const p = line.trim().split("|");
+                if (p.length >= 7) {
+                    homeWin.kbdMode = parseInt(p[0]) || 0;
+                    homeWin.kbdSpeed = parseInt(p[1]) || 0;
+                    homeWin.kbdBright = parseInt(p[2]) || 0;
+                    if (p[3] && p[3].length === 6) homeWin.pickedColor = "#" + p[3];
+                    homeWin.mouseEffect = parseInt(p[4]) || 0;
+                    homeWin.mouseSpeed = parseInt(p[5]) || 0;
+                    homeWin.mouseBright = parseInt(p[6]) || 0;
+                }
+            }
+        }
+    }
 
     readonly property string userName: Quickshell.env("USER") || "diegral"
     readonly property string userShell: (Quickshell.env("SHELL") || "/bin/bash").split("/").pop()
@@ -50,11 +115,13 @@ DropPanel {
         btExpanded = (which === "bt") ? !btExpanded : false;
         vpnExpanded = (which === "vpn") ? !vpnExpanded : false;
         netExpanded = (which === "net") ? !netExpanded : false;
+        rgbExpanded = (which === "rgb") ? !rgbExpanded : false;
 
         if (audioExpanded) audioDetailProc.running = true;
         if (btExpanded) btListProc.running = true;
         if (vpnExpanded) vpnStatusProc.running = true;
         if (netExpanded) netListProc.running = true;
+        if (rgbExpanded) rgbReadProc.running = true;
     }
 
     onOpenChanged: {
@@ -519,7 +586,54 @@ DropPanel {
                 }
             }
 
-            // Network Tile (Row 2)
+            // Themes Tile (Opens Diagonal Wallpaper Carousel!)
+            Rectangle {
+                Layout.fillWidth: true; implicitHeight: 54; radius: 13
+                color: themesTM.containsMouse ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.28) : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.16)
+                Behavior on color { ColorAnimation { duration: 140 } }
+
+                RowLayout {
+                    anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 10; spacing: 10
+                    Text { text: "󰸉"; font.family: Theme.fontFamily; font.pixelSize: 18; color: Theme.accent }
+                    ColumnLayout {
+                        Layout.fillWidth: true; spacing: 1
+                        Text { text: "Themes"; font.family: Theme.fontFamily; font.pixelSize: 11; font.bold: true; color: Theme.text }
+                        Text { text: Theme.name; font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.textMuted; elide: Text.ElideRight; Layout.fillWidth: true }
+                    }
+                    Text { text: "󰅂"; font.family: Theme.fontFamily; font.pixelSize: 14; color: Theme.accent }
+                }
+
+                MouseArea {
+                    id: themesTM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    onClicked: homeWin.openThemes()
+                }
+            }
+
+            // RGB Tile (Expands RGB Lighting Controls!)
+            Rectangle {
+                Layout.fillWidth: true; implicitHeight: 54; radius: 13
+                color: homeWin.rgbExpanded ? Qt.rgba(Theme.accent2.r, Theme.accent2.g, Theme.accent2.b, 0.24) : Theme.surfaceTranslucent
+                border.width: homeWin.rgbExpanded ? 1 : 0; border.color: Theme.accent2
+                Behavior on color { ColorAnimation { duration: 140 } }
+
+                RowLayout {
+                    anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 10; spacing: 10
+                    Text { text: "󰌌"; font.family: Theme.fontFamily; font.pixelSize: 18; color: homeWin.kbdMode > 0 ? Theme.accent2 : Theme.textMuted }
+                    ColumnLayout {
+                        Layout.fillWidth: true; spacing: 1
+                        Text { text: "RGB"; font.family: Theme.fontFamily; font.pixelSize: 11; font.bold: true; color: Theme.text }
+                        Text { text: "#" + homeWin.toHex6(homeWin.pickedColor).toUpperCase(); font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.textMuted }
+                    }
+                    Text { text: homeWin.rgbExpanded ? "󰅃" : "󰅀"; font.family: Theme.fontFamily; font.pixelSize: 14; color: Theme.textMuted }
+                }
+
+                MouseArea {
+                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                    onClicked: homeWin.toggleDrawer("rgb")
+                }
+            }
+
+            // Network Tile (Row 3)
             Rectangle {
                 Layout.columnSpan: 2
                 Layout.fillWidth: true; implicitHeight: 54; radius: 13
@@ -550,6 +664,135 @@ DropPanel {
                         Text { anchors.centerIn: parent; text: homeWin.netExpanded ? "󰅃" : "󰅀"; font.family: Theme.fontFamily; font.pixelSize: 14; color: Theme.textMuted }
                         MouseArea { id: netCM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: homeWin.toggleDrawer("net") }
                     }
+                }
+            }
+        }
+
+        // === EXPANDED DRAWER: RGB LIGHTING ===
+        Rectangle {
+            visible: homeWin.rgbExpanded
+            Layout.fillWidth: true; implicitHeight: 244; radius: 13; color: Theme.surfaceTranslucent
+            ColumnLayout {
+                anchors.fill: parent; anchors.margins: 10; spacing: 8
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Rectangle { width: 13; height: 13; radius: 7; color: homeWin.pickedColor; border.width: 1; border.color: Theme.text }
+                    Text { text: "#" + homeWin.toHex6(homeWin.pickedColor).toUpperCase(); font.family: Theme.fontFamily; font.pixelSize: 10; font.bold: true; color: Theme.text }
+                    Item { Layout.fillWidth: true }
+                    Rectangle {
+                        implicitWidth: saveRgbTxt.implicitWidth + 16; implicitHeight: 22; radius: 7
+                        color: homeWin.rgbSavedFlash ? Theme.success : Theme.accent
+                        Behavior on color { ColorAnimation { duration: 140 } }
+                        Text {
+                            id: saveRgbTxt; anchors.centerIn: parent
+                            text: homeWin.rgbSavedFlash ? "Saved!" : ("Save for " + Theme.name)
+                            font.family: Theme.fontFamily; font.pixelSize: 9; font.bold: true; color: Theme.bg
+                        }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: homeWin.saveRgbForWallpaper() }
+                    }
+                }
+
+                // Hue Bar
+                Rectangle {
+                    id: hueBar
+                    Layout.fillWidth: true; height: 16; radius: 8
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0.00; color: "#ff0000" }
+                        GradientStop { position: 0.17; color: "#ffff00" }
+                        GradientStop { position: 0.33; color: "#00ff00" }
+                        GradientStop { position: 0.50; color: "#00ffff" }
+                        GradientStop { position: 0.67; color: "#0000ff" }
+                        GradientStop { position: 0.83; color: "#ff00ff" }
+                        GradientStop { position: 1.00; color: "#ff0000" }
+                    }
+                    MouseArea {
+                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                        function pickAt(mx) {
+                            const h = Math.max(0, Math.min(1, mx / hueBar.width));
+                            homeWin.pickedColor = Qt.hsva(h, 0.88, 1.0, 1.0);
+                        }
+                        onPressed: m => pickAt(m.x)
+                        onPositionChanged: m => { if (pressed) pickAt(m.x); }
+                        onReleased: homeWin.applyRgbNow()
+                    }
+                }
+
+                // Swatches
+                RowLayout {
+                    Layout.fillWidth: true; spacing: 5
+                    Repeater {
+                        model: ["#7e26ff", "#b48eff", "#ff1a3c", "#f472b6", "#10e860", "#38bdf8", "#facc15", "#ffffff"]
+                        delegate: Rectangle {
+                            required property string modelData
+                            Layout.fillWidth: true; height: 16; radius: 5; color: modelData
+                            MouseArea {
+                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                onClicked: { homeWin.pickedColor = modelData; homeWin.applyRgbNow(); }
+                            }
+                        }
+                    }
+                }
+
+                // Modes: Off / Static / Breath / Cycle
+                RowLayout {
+                    Layout.fillWidth: true; spacing: 5
+                    Repeater {
+                        model: [
+                            { l: "Off", k: 0, m: 0 },
+                            { l: "Static", k: 1, m: 1 },
+                            { l: "Breath", k: 2, m: 5 },
+                            { l: "Cycle", k: 6, m: 2 }
+                        ]
+                        delegate: Rectangle {
+                            required property var modelData
+                            Layout.fillWidth: true; implicitHeight: 24; radius: 7
+                            color: homeWin.kbdMode === modelData.k ? Theme.accent : Theme.bgTranslucent
+                            Text {
+                                anchors.centerIn: parent; text: modelData.l
+                                font.family: Theme.fontFamily; font.pixelSize: 10; font.bold: true
+                                color: homeWin.kbdMode === modelData.k ? Theme.bg : Theme.text
+                            }
+                            MouseArea {
+                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                onClicked: { homeWin.kbdMode = modelData.k; homeWin.mouseEffect = modelData.m; homeWin.applyRgbNow(); }
+                            }
+                        }
+                    }
+                }
+
+                // Keyboard Brightness
+                RowLayout {
+                    Layout.fillWidth: true; spacing: 6
+                    Text { text: "󰌌"; font.family: Theme.fontFamily; font.pixelSize: 13; color: Theme.accent; Layout.preferredWidth: 18 }
+                    Slider {
+                        Layout.fillWidth: true; from: 0; to: 10; stepSize: 1; value: homeWin.kbdBright
+                        onMoved: { homeWin.kbdBright = Math.round(value); homeWin.applyRgbNow(); }
+                    }
+                    Text { text: String(homeWin.kbdBright); font.family: Theme.fontFamily; font.pixelSize: 10; color: Theme.textMuted; Layout.preferredWidth: 24; horizontalAlignment: Text.AlignRight }
+                }
+
+                // Mouse Brightness
+                RowLayout {
+                    Layout.fillWidth: true; spacing: 6
+                    Text { text: "󰍽"; font.family: Theme.fontFamily; font.pixelSize: 13; color: Theme.accent2; Layout.preferredWidth: 18 }
+                    Slider {
+                        Layout.fillWidth: true; from: 0; to: 100; stepSize: 5; value: homeWin.mouseBright
+                        onMoved: { homeWin.mouseBright = Math.round(value); homeWin.applyRgbNow(); }
+                    }
+                    Text { text: homeWin.mouseBright + "%"; font.family: Theme.fontFamily; font.pixelSize: 10; color: Theme.textMuted; Layout.preferredWidth: 28; horizontalAlignment: Text.AlignRight }
+                }
+
+                // Speed
+                RowLayout {
+                    Layout.fillWidth: true; spacing: 6
+                    Text { text: "󰓅"; font.family: Theme.fontFamily; font.pixelSize: 13; color: Theme.textMuted; Layout.preferredWidth: 18 }
+                    Slider {
+                        Layout.fillWidth: true; from: 0; to: 3; stepSize: 1; value: homeWin.kbdSpeed
+                        onMoved: { homeWin.kbdSpeed = Math.round(value); homeWin.mouseSpeed = Math.round(value); homeWin.applyRgbNow(); }
+                    }
+                    Text { text: String(homeWin.kbdSpeed); font.family: Theme.fontFamily; font.pixelSize: 10; color: Theme.textMuted; Layout.preferredWidth: 24; horizontalAlignment: Text.AlignRight }
                 }
             }
         }

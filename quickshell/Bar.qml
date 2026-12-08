@@ -14,7 +14,6 @@ PanelWindow {
     signal toggleCalendar()
     signal toggleBattery()
     signal toggleMonitor()
-    signal toggleThemeRgb()
     signal toggleHome()
     signal toggleMedia()
 
@@ -430,15 +429,6 @@ PanelWindow {
                 }
 
                 MouseArea { id: monM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: barWin.toggleMonitor() }
-            }
-
-            // Theme / Wallpaper / RGB Icon (slightly larger)
-            Rectangle {
-                implicitWidth: 26; implicitHeight: 26; radius: 7
-                color: thmM.containsMouse ? Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.08) : "transparent"
-                Behavior on color { ColorAnimation { duration: 140 } }
-                Text { anchors.centerIn: parent; text: "󰏘"; font.family: Theme.fontFamily; font.pixelSize: 16; color: Theme.accent }
-                MouseArea { id: thmM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: barWin.toggleThemeRgb() }
             }
 
             // Home / Settings Gear Icon (Unified Accent Color!)

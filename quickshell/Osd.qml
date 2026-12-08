@@ -8,25 +8,20 @@ PanelWindow {
     id: osdWin
 
     property bool showing: false
+    property bool _shown: false
     property string mode: "bar" // "bar" (volume/brightness) or "text" (bluetooth)
     property string icon: "󰕾"
     property int value: 0
     property bool muted: false
     property string labelText: ""
 
-    readonly property int openHeight: 44
-    readonly property int openWidth: mode === "text" ? Math.max(240, textRow.implicitWidth + 36) : 236
-
-    property real animHeight: showing ? openHeight : 0
-    Behavior on animHeight {
-        NumberAnimation {
-            duration: osdWin.showing ? Theme.durationSpatial : Theme.durationSpatialFast
-            easing.type: osdWin.showing ? Easing.Bezier : Easing.InCubic
-            easing.bezierCurve: Theme.curveSpatial
-        }
+    onShowingChanged: {
+        if (showing) { osdCloseT.stop(); _shown = true; }
+        else osdCloseT.restart();
     }
+    Timer { id: osdCloseT; interval: 110; onTriggered: osdWin._shown = false }
 
-    visible: osdWin.showing || osdWin.animHeight > 1.5
+    visible: _shown
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "quickshell-osd"
     WlrLayershell.exclusionMode: ExclusionMode.Ignore
@@ -40,8 +35,8 @@ PanelWindow {
         bottom: 36
     }
 
-    implicitWidth: openWidth
-    implicitHeight: Math.max(1, Math.round(animHeight))
+    implicitWidth: mode === "text" ? Math.max(240, textRow.implicitWidth + 36) : 236
+    implicitHeight: 44
     color: "transparent"
 
     Timer {
@@ -141,18 +136,26 @@ PanelWindow {
 
     Rectangle {
         anchors.fill: parent
-        radius: Math.min(22, height / 2)
+        radius: 22
         clip: true
         color: Theme.bgTranslucent
         border.width: 1
         border.color: Theme.borderTranslucent
 
         opacity: osdWin.showing ? 1.0 : 0.0
+        transform: Translate {
+            y: osdWin.showing ? 0 : 10
+            Behavior on y {
+                NumberAnimation {
+                    duration: osdWin.showing ? 150 : 100
+                    easing.type: osdWin.showing ? Easing.OutCubic : Easing.InCubic
+                }
+            }
+        }
         Behavior on opacity {
             NumberAnimation {
-                duration: Theme.durationEffectsFast
-                easing.type: Easing.Bezier
-                easing.bezierCurve: Theme.curveEffects
+                duration: osdWin.showing ? 130 : 100
+                easing.type: Easing.OutCubic
             }
         }
 

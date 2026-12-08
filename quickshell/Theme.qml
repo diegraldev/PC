@@ -26,18 +26,18 @@ Singleton {
     property color surfaceTranslucent: Qt.rgba(surface.r, surface.g, surface.b, Math.min(1.0, bgAlpha + 0.06))
     property color borderTranslucent: Qt.rgba(border.r, border.g, border.b, 0.7)
 
-    // Motion tokens extracted from GodGMN/arch-rice-dotfiles
+    // Snappy GPU-smooth motion tokens (144fps, zero sluggishness)
     readonly property var curveStandard: [0.2, 0, 0, 1, 1, 1]
     readonly property var curveEmphasized: [0.05, 0, 2 / 15, 0.06, 1 / 6, 0.4, 5 / 24, 0.82, 0.25, 1, 1, 1]
-    readonly property var curveSpatial: [0.38, 1.21, 0.22, 1, 1, 1]
-    readonly property var curveSpatialFast: [0.42, 1.67, 0.21, 0.9, 1, 1]
-    readonly property var curveEffects: [0.34, 0.8, 0.34, 1, 1, 1]
+    readonly property var curveSpatial: [0.22, 1.0, 0.36, 1.0, 1, 1]
+    readonly property var curveSpatialFast: [0.22, 1.0, 0.36, 1.0, 1, 1]
+    readonly property var curveEffects: [0.25, 0.9, 0.35, 1, 1, 1]
 
-    readonly property int durationEffectsFast: 150
-    readonly property int durationEffects: 200
-    readonly property int durationEffectsSlow: 300
-    readonly property int durationSpatialFast: 260
-    readonly property int durationSpatial: 420
+    readonly property int durationEffectsFast: 110
+    readonly property int durationEffects: 140
+    readonly property int durationEffectsSlow: 180
+    readonly property int durationSpatialFast: 150
+    readonly property int durationSpatial: 200
 
     readonly property string themeCtl: Quickshell.env("HOME") + "/.config/quickshell/theme-ctl.sh"
 

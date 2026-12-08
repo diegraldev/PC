@@ -671,25 +671,68 @@ case "$cmd" in
   wallpaper)
     img="${1:-}"
     [ -f "$img" ] || { echo "Wallpaper not found: $img" >&2; exit 1; }
-    # Animate wallpaper with awww
+    # Diagonal line wipe transition at 144 FPS
     if pgrep -x awww-daemon >/dev/null 2>&1; then
-      awww img "$img" --transition-type grow --transition-pos 0.5,0.5 --transition-fps 60 --transition-duration 0.85 >/dev/null 2>&1 &
+      awww img "$img" --transition-type wipe --transition-angle 30 --transition-fps 144 --transition-duration 0.70 --transition-bezier .25,1,.5,1 >/dev/null 2>&1 &
     fi
-    # Extract dark palette via matugen
-    mat_json=$(matugen image "$img" --source-color-index 0 --json hex -m dark 2>/dev/null || true)
-    if [ -n "$mat_json" ] && echo "$mat_json" | jq -e '.colors.primary' >/dev/null 2>&1; then
-      bg=$(echo "$mat_json" | jq -r '.colors.surface_container_lowest.dark.color // .colors.surface.dark.color // "#11111b"')
-      surf=$(echo "$mat_json" | jq -r '.colors.surface_container.dark.color // "#1e1e2e"')
-      surfH=$(echo "$mat_json" | jq -r '.colors.surface_container_high.dark.color // "#2a2a3c"')
-      bord=$(echo "$mat_json" | jq -r '.colors.outline_variant.dark.color // "#3c3c52"')
-      acc=$(echo "$mat_json" | jq -r '.colors.primary.dark.color // "#b48eff"')
-      acc2=$(echo "$mat_json" | jq -r '.colors.tertiary.dark.color // .colors.secondary.dark.color // "#7aa2f7"')
-      txt=$(echo "$mat_json" | jq -r '.colors.on_surface.dark.color // "#f3efff"')
-      mut=$(echo "$mat_json" | jq -r '.colors.on_surface_variant.dark.color // "#a6adc8"')
-      write_theme "dynamic" "$bg" 0.84 "$surf" "$surfH" "$bord" "$acc" "$acc2" "$txt" "$mut" "#f87171" "#4ade80" "$img" "$cur_sync"
-    else
-      # Fallback: just update wallpaper field
-      jq --arg w "$img" '.wallpaper = $w' "$THEME_FILE" > "${THEME_FILE}.tmp" && mv "${THEME_FILE}.tmp" "$THEME_FILE"
+    # Look up handcrafted theme + saved RGB profile for this wallpaper (NO matugen auto-gen)
+    WT_FILE="$QS_DIR/wallpaper-themes.json"
+    wkey=$(basename "$img" | sed 's/\.[^.]*$//' | tr '[:upper:]' '[:lower:]')
+    if [ -f "$WT_FILE" ]; then
+      if ! jq -e --arg k "$wkey" 'has($k)' "$WT_FILE" >/dev/null 2>&1; then
+        wkey="default"
+      fi
+      bg=$(jq -r --arg k "$wkey" '.[$k].bg' "$WT_FILE")
+      bgA=$(jq -r --arg k "$wkey" '.[$k].bgAlpha' "$WT_FILE")
+      surf=$(jq -r --arg k "$wkey" '.[$k].surface' "$WT_FILE")
+      surfH=$(jq -r --arg k "$wkey" '.[$k].surfaceHover' "$WT_FILE")
+      bord=$(jq -r --arg k "$wkey" '.[$k].border' "$WT_FILE")
+      acc=$(jq -r --arg k "$wkey" '.[$k].accent' "$WT_FILE")
+      acc2=$(jq -r --arg k "$wkey" '.[$k].accent2' "$WT_FILE")
+      txt=$(jq -r --arg k "$wkey" '.[$k].text' "$WT_FILE")
+      mut=$(jq -r --arg k "$wkey" '.[$k].textMuted' "$WT_FILE")
+      dang=$(jq -r --arg k "$wkey" '.[$k].danger' "$WT_FILE")
+      succ=$(jq -r --arg k "$wkey" '.[$k].success' "$WT_FILE")
+
+      # Write theme WITHOUT overriding RGB with accent color (we apply exact saved RGB below!)
+      write_theme "$wkey" "$bg" "$bgA" "$surf" "$surfH" "$bord" "$acc" "$acc2" "$txt" "$mut" "$dang" "$succ" "$img" "false"
+
+      # Apply wallpaper's exact saved hardware RGB profile
+      km=$(jq -r --arg k "$wkey" '.[$k].rgb.kbdMode // 1' "$WT_FILE")
+      ks=$(jq -r --arg k "$wkey" '.[$k].rgb.kbdSpeed // 0' "$WT_FILE")
+      kb=$(jq -r --arg k "$wkey" '.[$k].rgb.kbdBright // 9' "$WT_FILE")
+      kc=$(jq -r --arg k "$wkey" '.[$k].rgb.kbdColor // "7e26ff"' "$WT_FILE")
+      me=$(jq -r --arg k "$wkey" '.[$k].rgb.mouseEffect // 1' "$WT_FILE")
+      ms=$(jq -r --arg k "$wkey" '.[$k].rgb.mouseSpeed // 0' "$WT_FILE")
+      mb=$(jq -r --arg k "$wkey" '.[$k].rgb.mouseBright // 100' "$WT_FILE")
+      mc=$(jq -r --arg k "$wkey" '.[$k].rgb.mouseColor // "7e26ff"' "$WT_FILE")
+
+      [ -w "$KBD_LED/mode" ] && printf '%s' "$km" > "$KBD_LED/mode" 2>/dev/null || true
+      [ -w "$KBD_LED/speed" ] && printf '%s' "$ks" > "$KBD_LED/speed" 2>/dev/null || true
+      busctl --system call org.freedesktop.UPower /org/freedesktop/UPower/KbdBacklight org.freedesktop.UPower.KbdBacklight SetBrightness i "$kb" >/dev/null 2>&1 || true
+      [ -w "$KBD_LED/colors" ] && printf '%s,%s' "${kc#\#}" "${kc#\#}" > "$KBD_LED/colors" 2>/dev/null || true
+
+      [ -w "$MOUSE_LED/effect" ] && printf '%s' "$me" > "$MOUSE_LED/effect" 2>/dev/null || true
+      [ -w "$MOUSE_LED/speed" ] && printf '%s' "$ms" > "$MOUSE_LED/speed" 2>/dev/null || true
+      [ -w "$MOUSE_LED/brightness" ] && printf '%s' "$mb" > "$MOUSE_LED/brightness" 2>/dev/null || true
+      [ -w "$MOUSE_LED/color" ] && printf '%s' "${mc#\#}" > "$MOUSE_LED/color" 2>/dev/null || true
+      [ -w "$MOUSE_LED/color2" ] && printf '%s' "${mc#\#}" > "$MOUSE_LED/color2" 2>/dev/null || true
+      [ -x "$RGB_PROFILE" ] && "$RGB_PROFILE" save all >/dev/null 2>&1 || true
+    fi
+    ;;
+
+  save-wallpaper-rgb)
+    # save-wallpaper-rgb <kbdMode> <kbdSpeed> <kbdBright> <kbdHex> <mouseEffect> <mouseSpeed> <mouseBright> <mouseHex>
+    WT_FILE="$QS_DIR/wallpaper-themes.json"
+    wkey=$(basename "$cur_wall" 2>/dev/null | sed 's/\.[^.]*$//' | tr '[:upper:]' '[:lower:]')
+    [ -n "$wkey" ] || wkey="default"
+    if [ -f "$WT_FILE" ]; then
+      jq --arg k "$wkey" \
+        --argjson km "$1" --argjson ks "$2" --argjson kb "$3" --arg kc "${4#\#}" \
+        --argjson me "$5" --argjson ms "$6" --argjson mb "$7" --arg mc "${8#\#}" \
+        'if has($k) then . else .[$k] = .default end |
+         .[$k].rgb = {kbdMode:$km, kbdSpeed:$ks, kbdBright:$kb, kbdColor:$kc, mouseEffect:$me, mouseSpeed:$ms, mouseBright:$mb, mouseColor:$mc}' \
+        "$WT_FILE" > "${WT_FILE}.tmp" && mv "${WT_FILE}.tmp" "$WT_FILE"
     fi
     ;;
 

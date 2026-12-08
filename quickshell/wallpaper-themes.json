@@ -1,0 +1,94 @@
+{
+  "purple": {
+    "bg": "#0f0d13",
+    "bgAlpha": 0.84,
+    "surface": "#211f24",
+    "surfaceHover": "#2b292f",
+    "border": "#49454e",
+    "accent": "#cebdfe",
+    "accent2": "#efb8c8",
+    "text": "#e6e1e9",
+    "textMuted": "#cac4cf",
+    "danger": "#f87171",
+    "success": "#4ade80",
+    "rgb": {
+      "kbdMode": 1,
+      "kbdSpeed": 0,
+      "kbdBright": 9,
+      "kbdColor": "7e26ff",
+      "mouseEffect": 1,
+      "mouseSpeed": 0,
+      "mouseBright": 100,
+      "mouseColor": "7e26ff"
+    }
+  },
+  "red": {
+    "bg": "#140b0d",
+    "bgAlpha": 0.84,
+    "surface": "#24161a",
+    "surfaceHover": "#321f24",
+    "border": "#52353d",
+    "accent": "#fca5a5",
+    "accent2": "#fb7185",
+    "text": "#f5e6e8",
+    "textMuted": "#c4a4aa",
+    "danger": "#f87171",
+    "success": "#4ade80",
+    "rgb": {
+      "kbdMode": 1,
+      "kbdSpeed": 0,
+      "kbdBright": 9,
+      "kbdColor": "ff1a3c",
+      "mouseEffect": 1,
+      "mouseSpeed": 0,
+      "mouseBright": 100,
+      "mouseColor": "ff1a3c"
+    }
+  },
+  "green": {
+    "bg": "#0b130e",
+    "bgAlpha": 0.84,
+    "surface": "#17241c",
+    "surfaceHover": "#213328",
+    "border": "#365241",
+    "accent": "#86efac",
+    "accent2": "#34d399",
+    "text": "#e6f4ea",
+    "textMuted": "#a3c2ae",
+    "danger": "#f87171",
+    "success": "#4ade80",
+    "rgb": {
+      "kbdMode": 1,
+      "kbdSpeed": 0,
+      "kbdBright": 9,
+      "kbdColor": "10e860",
+      "mouseEffect": 1,
+      "mouseSpeed": 0,
+      "mouseBright": 100,
+      "mouseColor": "10e860"
+    }
+  },
+  "default": {
+    "bg": "#0f0d13",
+    "bgAlpha": 0.84,
+    "surface": "#211f24",
+    "surfaceHover": "#2b292f",
+    "border": "#49454e",
+    "accent": "#cebdfe",
+    "accent2": "#efb8c8",
+    "text": "#e6e1e9",
+    "textMuted": "#cac4cf",
+    "danger": "#f87171",
+    "success": "#4ade80",
+    "rgb": {
+      "kbdMode": 1,
+      "kbdSpeed": 0,
+      "kbdBright": 9,
+      "kbdColor": "7e26ff",
+      "mouseEffect": 1,
+      "mouseSpeed": 0,
+      "mouseBright": 100,
+      "mouseColor": "7e26ff"
+    }
+  }
+}
