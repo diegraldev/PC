@@ -215,23 +215,23 @@ write_spotifast_theme() {
 {
   "base": "dark",
   "colors": {
-    "window": "${bg}cc",
-    "panel": "${surf}b8",
-    "surface": "${surf}d8",
-    "surface_hover": "${surfH}e6",
-    "surface_active": "${bord}e6",
-    "outline": "${bord}aa",
+    "window": "${bg}",
+    "panel": "${surf}",
+    "surface": "${surf}",
+    "surface_hover": "${surfH}",
+    "surface_active": "${bord}",
+    "outline": "${bord}",
     "text": "${txt}",
     "secondary": "${mut}",
-    "dim": "${mut}99",
+    "dim": "${mut}aa",
     "accent": "${acc}",
     "accent_hover": "${acc2}",
     "on_accent": "${bg}",
     "danger": "${danger}",
     "warning": "#facc15",
-    "overlay": "${bg}cc",
-    "shadow": "#00000066",
-    "tint": "${acc}26"
+    "overlay": "${bg}dd",
+    "shadow": "#00000088",
+    "tint": "${acc}22"
   }
 }
 EOF
@@ -409,14 +409,22 @@ write_draw_glass_css() {
   surf_rgb=$(hex_to_rgb "$surf")
   mkdir -p "$HOME/.config/tldraw-studio"
   cat > "$HOME/.config/tldraw-studio/glass.css" <<EOF
-/* Synced automatically by Quickshell theme-ctl.sh — true background-only 0.76 frosted glass */
-html, body, #root, .tl-container, .tl-canvas, .tl-background {
+/* Synced automatically by Quickshell theme-ctl.sh — SINGLE-LAYER 0.76 frosted glass */
+html {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+body {
   background: rgba($bg_rgb, 0.76) !important;
   background-color: rgba($bg_rgb, 0.76) !important;
-  --color-background: rgba($bg_rgb, 0.76) !important;
+}
+#root, .tl-container, .tl-canvas, .tl-background {
+  background: transparent !important;
+  background-color: transparent !important;
+  --color-background: transparent !important;
 }
 .tl-theme__dark {
-  --color-background: rgba($bg_rgb, 0.76) !important;
+  --color-background: transparent !important;
   --color-panel: rgba($surf_rgb, 0.88) !important;
 }
 EOF

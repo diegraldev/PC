@@ -1,22 +1,22 @@
 {
   "base": "dark",
   "colors": {
-    "window": "#0f0d13cc",
-    "panel": "#211f24b8",
-    "surface": "#211f24d8",
-    "surface_hover": "#2b292fe6",
-    "surface_active": "#49454ee6",
-    "outline": "#49454eaa",
+    "window": "#0f0d13",
+    "panel": "#211f24",
+    "surface": "#211f24",
+    "surface_hover": "#2b292f",
+    "surface_active": "#49454e",
+    "outline": "#49454e",
     "text": "#e6e1e9",
     "secondary": "#cac4cf",
-    "dim": "#cac4cf99",
+    "dim": "#cac4cfaa",
     "accent": "#cebdfe",
     "accent_hover": "#efb8c8",
     "on_accent": "#0f0d13",
     "danger": "#f87171",
     "warning": "#facc15",
-    "overlay": "#0f0d13cc",
-    "shadow": "#00000066",
-    "tint": "#cebdfe26"
+    "overlay": "#0f0d13dd",
+    "shadow": "#00000088",
+    "tint": "#cebdfe22"
   }
 }
