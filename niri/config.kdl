@@ -109,10 +109,7 @@ layout {
 
 // El brillo por software del HDMI lo gestiona wl-gammarelay.service (systemd)
 // con auto-reinicio; aqui solo arrancamos la shell.
-spawn-at-startup "awww-daemon"
-spawn-at-startup "quickshell"
-spawn-at-startup "wl-paste" "--type" "text" "--watch" "cliphist" "store"
-spawn-at-startup "wl-paste" "--type" "image" "--watch" "cliphist" "store"
+// Quickshell, awww-daemon, and cliphist are managed by systemd --user services.
 // Remembers the last size of each app and restores it on open.
 spawn-at-startup "niri-size-memory"
 // Fn+F8 (MSC_RAW 0x66 por el EC, sin keycode): watcher userspace -> IPC del plugin internal-keyboard
