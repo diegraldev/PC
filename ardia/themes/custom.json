@@ -1,0 +1,22 @@
+{
+  "$schema": "../theme.schema.json",
+  "layout": {
+    "hide": [
+      "newTab"
+    ]
+  },
+  "dark": {
+    "accent": "#cebdfe",
+    "onAccent": "#0f0d13",
+    "panel": "#0f0d13",
+    "panelBorder": "#49454e",
+    "card": "#211f24",
+    "tabHover": "#211f24",
+    "tabSelected": "#2b292f",
+    "tabSelectedBorder": "#49454e",
+    "tabSelectedText": "#e6e1e9",
+    "textPrimary": "#e6e1e9",
+    "textSecondary": "#cac4cf",
+    "textTab": "#e6e1e9"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "$schema": "./config.schema.json",
+  "theme": "custom",
+  "settings": {
+    "interfaceStyle": "glass",
+    "glassTintWithTheme": true,
+    "glassTintAmount": 0.45
+  }
+}

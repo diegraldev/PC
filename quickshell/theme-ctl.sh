@@ -344,6 +344,64 @@ lpimageview,
 EOF
 }
 
+write_swayimg_theme() {
+  local bg="${1#\#}" surf="${2#\#}" surfH="${3#\#}" acc="${4#\#}" txt="${5#\#}"
+  mkdir -p "$HOME/.config/swayimg"
+  cat > "$HOME/.config/swayimg/init.lua" <<EOF
+-- Synced automatically by Quickshell theme-ctl.sh (0.76 frosted glass)
+swayimg.viewer.set_window_background(0xc2${bg})
+swayimg.viewer.set_image_chessboard(16, 0x44${surf}, 0x22${bg})
+swayimg.viewer.set_default_scale("optimal")
+swayimg.viewer.set_drag_button("MouseLeft")
+swayimg.viewer.set_text("topleft", { "{name}", "{size}", "{scale}" })
+swayimg.viewer.set_text("topright", { "{list.index}/{list.total}" })
+
+swayimg.text.font = "JetBrainsMono Nerd Font"
+swayimg.text.size = 13
+swayimg.text.color = 0xff${txt}
+swayimg.text.background = 0x99${bg}
+swayimg.text.shadow = 0x66000000
+swayimg.text.padding = 10
+swayimg.text.timeout = 4
+
+swayimg.gallery.window_color = 0xc2${bg}
+swayimg.gallery.border_color = 0xff${acc}
+swayimg.gallery.selected_color = 0xcc${surfH}
+swayimg.gallery.unselected_color = 0x99${surf}
+swayimg.gallery.hover = true
+EOF
+}
+
+write_ardia_theme() {
+  local bg="$1" surf="$2" surfH="$3" bord="$4" acc="$5" txt="$6" mut="$7"
+  local dir="$HOME/.config/ardia/config/themes"
+  mkdir -p "$dir"
+  cat > "$dir/custom.json" <<EOF
+{
+  "\$schema": "../theme.schema.json",
+  "layout": {
+    "hide": [
+      "newTab"
+    ]
+  },
+  "dark": {
+    "accent": "$acc",
+    "onAccent": "$bg",
+    "panel": "$bg",
+    "panelBorder": "$bord",
+    "card": "$surf",
+    "tabHover": "$surf",
+    "tabSelected": "$surfH",
+    "tabSelectedBorder": "$bord",
+    "tabSelectedText": "$txt",
+    "textPrimary": "$txt",
+    "textSecondary": "$mut",
+    "textTab": "$txt"
+  }
+}
+EOF
+}
+
 write_luciole_theme() {
   local bg="$1" surf="$2" surfH="$3" bord="$4" acc="$5" acc2="$6" txt="$7" mut="$8" danger="$9"
   mkdir -p "$HOME/.config/luciole"
@@ -431,6 +489,8 @@ write_theme() {
   write_luciole_theme "$bg" "$surface" "$surfaceHover" "$border" "$accent" "$accent2" "$text" "$textMuted" "$danger"
   write_spotifast_theme "$bg" "$surface" "$surfaceHover" "$border" "$accent" "$accent2" "$text" "$textMuted" "$danger"
   write_gtk4_glass_theme "$bg" "$surface" "$surfaceHover" "$border" "$accent" "$text" "$textMuted" "$danger" "$success"
+  write_swayimg_theme "$bg" "$surface" "$surfaceHover" "$accent" "$text"
+  write_ardia_theme "$bg" "$surface" "$surfaceHover" "$border" "$accent" "$text" "$textMuted"
 
   if [ "$syncRgb" = "true" ]; then
     apply_rgb_color "$accent" "$accent2"
