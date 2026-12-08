@@ -49,8 +49,8 @@ PanelWindow {
         property: "splitProgress"
         from: 0.0
         to: 1.0
-        duration: 560
-        easing.type: Easing.OutQuint
+        duration: 860
+        easing.type: Easing.OutQuart
         onFinished: settleT.restart()
     }
 
@@ -162,7 +162,7 @@ PanelWindow {
             anchors.centerIn: parent
             width: diagLen
             height: Math.max(2, diagLen * carWin.splitProgress)
-            rotation: -28
+            rotation: 28
             clip: true
 
             // Counter-rotated new wallpaper (100% upright & pixel-aligned!)
@@ -170,7 +170,7 @@ PanelWindow {
                 anchors.centerIn: parent
                 width: carWin.width
                 height: carWin.height
-                rotation: 28
+                rotation: -28
                 source: carWin.newWallPath !== "" ? ("file://" + carWin.newWallPath) : ""
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: false
