@@ -1,0 +1,315 @@
+// Niri profile derived from the current KDE Plasma/Karousel setup.
+// KDE remains untouched and selectable from the login manager.
+
+input {
+    workspace-auto-back-and-forth
+
+    warp-mouse-to-focus
+
+    keyboard {
+        // Keep the system keyboard layout and Meta+Space layout switching.
+        xkb {
+            layout "us,latam"
+            options "grp:win_space_toggle"
+        }
+        numlock
+    }
+    touchpad {
+        drag-lock
+
+        tap
+
+        click-method "clickfinger"
+
+        dwt
+
+        scroll-method "two-finger"
+
+        accel-speed 0.10000000000000002
+
+        drag true
+
+
+        accel-profile "adaptive"
+    }
+    mouse
+
+    trackpoint
+}
+gestures {
+    hot-corners {
+        off
+    }
+}
+output "eDP-1" {
+    mode "1920x1080@144.028"
+
+    scale 1.0
+
+    transform "normal"
+    position x=0 y=0
+}
+
+output "HDMI-A-1" {
+    mode "1920x1080@59.939"
+
+    scale 1.0
+
+    position x=1920 y=0
+}
+animations {
+    window-open {
+        duration-ms 300
+        curve "cubic-bezier" 0.25 0.1 0.25 1.0
+    }
+    window-close {
+        duration-ms 300
+    }
+    window-movement {
+        duration-ms 300
+        curve "cubic-bezier" 0.25 0.1 0.25 1.0
+    }
+    window-resize {
+    }
+    workspace-switch {
+    }
+    horizontal-view-movement {
+    }
+}
+// Let Qt applications use the KDE settings selected in System Settings.
+environment {
+    QT_QPA_PLATFORMTHEME "kde"
+    XCURSOR_THEME "Bibata-Modern-Ice"
+    XCURSOR_SIZE "24"
+}
+
+cursor {
+    xcursor-theme "Bibata-Modern-Ice"
+    xcursor-size 24
+}
+
+layout {
+    gaps 6
+    center-focused-column "always"
+    default-column-width { proportion 0.5; }
+    preset-column-widths {
+        proportion 0.4
+        proportion 0.75
+        proportion 1.0
+    }
+    focus-ring {
+        off
+    }
+    border {
+        off
+    }
+    shadow {
+    }
+}
+
+// El brillo por software del HDMI lo gestiona wl-gammarelay.service (systemd)
+// con auto-reinicio; aqui solo arrancamos la shell.
+spawn-at-startup "awww-daemon"
+spawn-at-startup "quickshell"
+spawn-at-startup "wl-paste" "--type" "text" "--watch" "cliphist" "store"
+spawn-at-startup "wl-paste" "--type" "image" "--watch" "cliphist" "store"
+// Remembers the last size of each app and restores it on open.
+spawn-at-startup "niri-size-memory"
+// Fn+F8 (MSC_RAW 0x66 por el EC, sin keycode): watcher userspace -> IPC del plugin internal-keyboard
+spawn-at-startup "/home/diegral/.local/bin/fnf8-internal-keyboard.py"
+
+// Niri imports normal systemd/desktop autostart. Hokum is already an enabled
+// user service, so the existing notification daemon is retained unchanged.
+
+hotkey-overlay { skip-at-startup; }
+prefer-no-csd
+screenshot-path "~/Pictures/Screenshots/Screenshot from %Y-%m-%d %H-%M-%S.png"
+
+window-rule {
+    geometry-corner-radius 21
+    clip-to-geometry true
+    draw-border-with-background false
+    background-effect {
+        blur true
+        xray false
+    }
+    // Keep newly opened tiled windows at the same automatic column width.
+    default-column-width { proportion 0.5; }
+}
+
+// Noctalia settings should open as a floating panel.
+window-rule {
+    match app-id="dev.noctalia.Noctalia"
+    open-floating true
+    default-column-width { fixed 1080; }
+    default-window-height { fixed 920; }
+}
+
+binds {
+    
+    
+    Mod+Shift+Slash { show-hotkey-overlay; }
+
+    // Existing application shortcuts.
+    Mod+T { spawn "ghostty"; }
+    Mod+Escape { spawn "/home/diegral/.local/bin/btop-tree.sh"; }
+    Alt+Space { spawn-sh "qs ipc call shell launcher"; }
+    Alt+F2 { spawn-sh "qs ipc call shell launcher"; }
+    Ctrl+Alt+O { spawn "/home/diegral/.local/bin/opencode-desktop-launch.sh"; }
+    // Hex hold-to-dictate: this bind exists only to SWALLOW Shift+Space so the
+    // key (and its auto-repeat spaces) never reaches the focused app/input.
+    // The actual start/stop is driven by hex-ptt.service from raw evdev,
+    // because niri 26.04 cannot bind key release.
+    Shift+Space repeat=false allow-inhibiting=false { spawn-sh "true"; }
+    Ctrl+Alt+A { spawn "/usr/bin/ardia"; }
+    Mod+C { spawn "gnome-calculator"; }
+    // Noctalia utilities.
+    // keyd emits Super+O only when Meta is tapped by itself.
+    Mod+O { spawn-sh "qs ipc call shell hub"; }
+    Mod+V { spawn-sh "qs ipc call shell clipboard"; }
+    Mod+L { spawn "hyprlock"; }
+    // Kept as a backup shortcut for the control center.
+    Mod+Shift+C { spawn-sh "noctalia msg panel-toggle control-center"; }
+    Mod+Shift+A { spawn-sh "/home/diegral/.local/bin/quick-color.sh"; }
+    Mod+Shift+T { spawn-sh "/home/diegral/.local/bin/quick-ocr.sh"; }
+    Mod+Period { spawn "plasma-emojier"; }
+    Ctrl+Alt+L { spawn-sh "gtk-launch org.localsend.localsend_app"; }
+    Ctrl+Alt+S { spawn "spotifast"; }
+    Ctrl+Alt+W { spawn "zapfast"; }
+    Ctrl+Alt+D { spawn "gtk-launch" "draw"; }
+    Ctrl+Alt+T { spawn "/home/diegral/.local/bin/t3code"; }
+    Ctrl+Alt+C { spawn "/home/diegral/.local/bin/t3code"; }
+    // Noctalia owns the screenshot UI.
+    Print { spawn-sh "/home/diegral/.local/bin/quick-shot.sh screen"; }
+    Mod+Shift+S { spawn-sh "/home/diegral/.local/bin/quick-shot.sh region"; }
+    Shift+Print { screenshot-window; }
+
+    // Noctalia window switcher; holding Alt keeps the overlay open.
+    Alt+Tab { spawn-sh "noctalia msg window-switcher hold"; }
+    Alt+Shift+Tab { spawn-sh "noctalia msg window-switcher hold reverse"; }
+
+    // Common KDE application launcher shortcuts, now handled by Niri.
+    Ctrl+Alt+K { spawn-sh "gtk-launch org.kde.konsole"; }
+    Mod+E hotkey-overlay-title="Run: gtk-launch org.kde.dolphin" { spawn-sh "gtk-launch org.kde.dolphin"; }
+    Ctrl+Alt+E { spawn-sh "gtk-launch org.kde.plasma.emojier"; }
+
+    // Core window behavior.
+    Mod+Q { close-window; }
+    Mod+Left { focus-column-left; }
+    Mod+Right { focus-column-right; }
+    Mod+Up { focus-window-up; }
+    Mod+Down { focus-window-down; }
+    Mod+Home { focus-column-first; }
+    Mod+End { focus-column-last; }
+    // Resize por pasos (antes en Mod+Shift).
+    Mod+Ctrl+Left { set-window-width "-10%"; }
+    Mod+Ctrl+Right { spawn "~/.local/bin/niri-width-grow.sh"; }
+    Mod+Ctrl+Up { set-window-height "-10%"; }
+    Mod+Ctrl+Down { set-window-height "+10%"; }
+    Mod+Ctrl+Home { move-column-to-first; }
+    Mod+Ctrl+End { move-column-to-last; }
+    Mod+R { switch-preset-column-width; }
+    Mod+Shift+R { switch-preset-column-width-back; }
+    Mod+F { maximize-column; }
+    Mod+Shift+F { fullscreen-window; }
+    Mod+M { maximize-window-to-edges; }
+    // Floating-window toggle: Mod+Alt+Space (Meta+V is kept for the clipboard).
+    Mod+Alt+Space { toggle-window-floating; }
+    Mod+W { toggle-column-tabbed-display; }
+    Mod+Minus { set-column-width "-10%"; }
+    Mod+Equal { set-column-width "+10%"; }
+    // Mover la columna enfocada a otro monitor (antes en Mod+Ctrl).
+    Mod+Shift+Left  { move-column-to-monitor-left; }
+    Mod+Shift+Right { move-column-to-monitor-right; }
+    Mod+Shift+Up    { move-column-to-monitor-up; }
+    Mod+Shift+Down  { move-column-to-monitor-down; }
+    Mod+X { consume-or-expel-window-right; }
+
+    // Karousel focus/move/scroll muscle memory mapped to niri actions.
+    Mod+1 { focus-column 1; }
+    Mod+2 { focus-column 2; }
+    Mod+3 { focus-column 3; }
+    Mod+4 { focus-column 4; }
+    Mod+5 { focus-column 5; }
+    Mod+6 { focus-column 6; }
+    Mod+7 { focus-column 7; }
+    Mod+8 { focus-column 8; }
+    Mod+9 { focus-column 9; }
+    Mod+Alt+Page_Up { focus-column-left; }
+    Mod+Alt+Page_Down { focus-column-right; }
+    Mod+Alt+Return { center-column; }
+    Mod+Alt+Home { focus-column-first; }
+    Mod+Alt+End { focus-column-last; }
+    Mod+Alt+Left { move-column-left; }
+    Mod+Alt+Right { move-column-right; }
+    // Create/leave a vertical stack using the neighboring column.
+    Mod+Alt+Up { consume-or-expel-window-right; }
+    Mod+Alt+Down { consume-or-expel-window-left; }
+    Mod+Shift+Home { move-column-to-first; }
+    Mod+Shift+End { move-column-to-last; }
+    Mod+Ctrl+A { consume-or-expel-window-left; }
+    Mod+Ctrl+D { consume-or-expel-window-right; }
+    Mod+Ctrl+X { center-visible-columns; }
+    Mod+Ctrl+Shift+A { move-column-left; }
+    Mod+Ctrl+Shift+D { move-column-right; }
+    Mod+Ctrl+Shift+Home { move-column-to-first; }
+    Mod+Ctrl+Shift+End { move-column-to-last; }
+
+    // Workspaces substitute Karousel desktops.
+    Mod+Ctrl+Page_Up { focus-workspace-up; }
+    Mod+Ctrl+Page_Down { focus-workspace-down; }
+    Mod+Ctrl+1 { move-column-to-workspace 1; }
+    Mod+Ctrl+2 { move-column-to-workspace 2; }
+    Mod+Ctrl+3 { move-column-to-workspace 3; }
+    Mod+Ctrl+4 { move-column-to-workspace 4; }
+    Mod+Ctrl+5 { move-column-to-workspace 5; }
+    Mod+Ctrl+6 { move-column-to-workspace 6; }
+    Mod+Ctrl+7 { move-column-to-workspace 7; }
+    Mod+Ctrl+8 { move-column-to-workspace 8; }
+    Mod+Ctrl+9 { move-column-to-workspace 9; }
+
+    // Media, audio and lock.
+    XF86AudioRaiseVolume allow-when-locked=true { spawn-sh "wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.05+ -l 1.0 && qs ipc call shell osdVolume"; }
+    XF86AudioLowerVolume allow-when-locked=true { spawn-sh "wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.05- && qs ipc call shell osdVolume"; }
+    XF86AudioMute allow-when-locked=true { spawn-sh "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle && qs ipc call shell osdVolume"; }
+    XF86MonBrightnessUp allow-when-locked=true { spawn-sh "brightnessctl set 5%+ && qs ipc call shell osdBrightness"; }
+    XF86MonBrightnessDown allow-when-locked=true { spawn-sh "brightnessctl set 5%- && qs ipc call shell osdBrightness"; }
+    XF86AudioMicMute allow-when-locked=true { spawn-sh "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"; }
+    XF86AudioPlay allow-when-locked=true { spawn "playerctl" "play-pause"; }
+    XF86AudioNext allow-when-locked=true { spawn "playerctl" "next"; }
+    XF86AudioPrev allow-when-locked=true { spawn "playerctl" "previous"; }
+    Super+Alt+L allow-when-locked=true { spawn "swaylock"; }
+    // Ctrl+Alt+Delete only opens the Noctalia session menu (shutdown, logout, suspend...); it does not act on anything.
+    Ctrl+Alt+Delete { spawn-sh "qs ipc call shell session"; }
+    // MSI Fn+touchpad (GL66 11UGKV): la EC emite Ctrl+Meta+F21 por el teclado AT.
+    // keyd re-mapea F21 -> mute; lo que snifa keyd virtualiza como Ctrl+Super+XF86AudioMute.
+    // Bindeamos el chord completo al toggle (el XF86AudioMute solo, sin modificadores, sigue muteando el audio).
+    Ctrl+Super+XF86AudioMute { spawn "/home/diegral/.local/bin/toggle-touchpad.sh"; }
+    // Fallback: si keyd vuelve a f13, Ctrl+Super+F13 también hace toggle
+    Ctrl+Super+F13 { spawn "/home/diegral/.local/bin/toggle-touchpad.sh"; }
+    // MSI Fn+cámara: el EC corta/repone la energía del webcam por sí mismo
+    // (nunca hizo falta al SO). Niri no lo enlaza: el EC lo hace todo solo.
+    // El plugin diegral/island-osd anuncia el cambio vía el atributo `webcam`.
+    Ctrl+Shift+2 repeat=false { spawn "gdbus" "call" "--session" "--dest" "com.t3tools.T3Code.SnapShot" "--object-path" "/com/t3tools/SnapShot" "--method" "com.t3tools.SnapShot.Capture"; }
+}
+
+// Remembered window sizes per app (generated by niri-size-memory).
+// Included at the end so these rules override the generic 0.5 default above.
+include "window-sizes.kdl"
+
+// Blur global mas oscuro: saturacion reducida (apaga los colores vivos del
+// fondo) + ruido leve contra el banding. Ajustable: 1.0 = normal, ~0.6 gris.
+blur {
+    passes 3
+    offset 3.0
+    noise 0.015
+    saturation 1.15
+}
+
+layer-rule {
+    match namespace="^quickshell-glass$"
+    background-effect {
+        blur true
+        xray false
+    }
+}

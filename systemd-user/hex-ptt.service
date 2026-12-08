@@ -1,0 +1,14 @@
+[Unit]
+Description=Hex hold-to-talk bridge (Shift+Space via evdev)
+Documentation=https://github.com/anomalyco/hex
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /home/diegral/.local/bin/hex-ptt.py
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

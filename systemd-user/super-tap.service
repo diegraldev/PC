@@ -1,0 +1,12 @@
+[Unit]
+Description=Super_L tap detector for Quickshell HomePanel
+PartOf=graphical-session.target
+After=graphical-session.target quickshell.service
+
+[Service]
+ExecStart=/home/diegral/.local/bin/super-tap.py
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

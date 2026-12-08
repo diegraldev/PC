@@ -1,0 +1,19 @@
+format = """
+[](bg:none fg:#cebdfe)\
+$username\
+[](bg:#211f24 fg:#cebdfe)\
+$directory\
+[ ](fg:#211f24)\
+"""
+
+[username]
+show_always = true
+style_user = "bg:#cebdfe fg:#0f0d13 bold"
+style_root = "bg:#f87171 fg:#0f0d13 bold"
+format = '[ $user]($style)'
+
+[directory]
+style = "bg:#211f24 fg:#e6e1e9 bold"
+format = "[$path]($style)"
+truncation_length = 3
+fish_style_pwd_dir_length = 2

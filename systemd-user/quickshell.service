@@ -1,0 +1,12 @@
+[Unit]
+Description=Custom Quickshell Desktop Shell
+PartOf=graphical-session.target
+After=graphical-session.target awww-daemon.service
+
+[Service]
+ExecStart=/usr/bin/quickshell
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

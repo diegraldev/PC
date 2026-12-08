@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# ardia-update (CachyOS / Arch) — updates Ardia Browser from GitHub releases.
+# Usage:
+#   ardia-update            update on current channel (default: stable)
+#   ardia-update --stable   install/switch to latest stable release
+#   ardia-update --nightly  install/switch to latest nightly prerelease
+#   ardia-update --check    check latest version without installing
+set -euo pipefail
+
+API="https://api.github.com/repos/ardia-browser/ardia/releases?per_page=30"
+CHECK=0
+CHANNEL="stable"
+
+for arg in "$@"; do
+  case "$arg" in
+    --check) CHECK=1 ;;
+    --stable) CHANNEL="stable" ;;
+    --nightly) CHANNEL="nightly" ;;
+    --yes|-y) ;;
+    -h|--help) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "Unknown option: $arg" >&2; exit 2 ;;
+  esac
+done
+
+if [ "$CHANNEL" = "stable" ]; then
+  REL=$(curl -fsSL "https://api.github.com/repos/ardia-browser/ardia/releases/latest")
+else
+  REL=$(curl -fsSL "$API" | jq -c '[.[] | select(.prerelease == true) | select(.assets[]?.name | endswith("-linux-x64.tar.xz"))][0]')
+fi
+
+TAG=$(echo "$REL" | jq -r '.tag_name // empty')
+URL=$(echo "$REL" | jq -r '.assets[] | select(.name | endswith("-linux-x64.tar.xz")) | .browser_download_url' | head -n 1)
+
+if [ -z "$TAG" ] || [ -z "$URL" ]; then
+  echo "Could not find Ardia $CHANNEL release." >&2
+  exit 1
+fi
+
+echo "Ardia ($CHANNEL) latest: $TAG"
+[ "$CHECK" -eq 1 ] && exit 0
+
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+echo "Downloading $URL ..."
+curl -fL --progress-bar "$URL" -o "$TMP/ardia.tar.xz"
+mkdir -p "$TMP/ext"
+tar -xf "$TMP/ardia.tar.xz" -C "$TMP/ext" --strip-components=1
+echo "Installing to /usr ..."
+sudo bash -c "cd '$TMP/ext' && ./install.sh && rm -f /usr/share/polkit-1/actions/dev.ardia.linux.policy && chmod -x /usr/lib/ardia/ardia-update 2>/dev/null || true"
+echo "Done: Ardia $TAG installed."

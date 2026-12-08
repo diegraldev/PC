@@ -1,0 +1,45 @@
+{
+  "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
+  "logo": {
+    "source": "cachyos",
+    "color": {
+      "1": "#cebdfe",
+      "2": "#efb8c8",
+      "3": "#cac4cf"
+    }
+  },
+  "display": {
+    "color": {
+      "keys": "#cebdfe",
+      "title": "#efb8c8",
+      "output": "#e6e1e9",
+      "separator": "#cac4cf"
+    }
+  },
+  "modules": [
+    "break",
+    "break",
+    "break",
+    "title",
+    "os",
+    "host",
+    "kernel",
+    "shell",
+    "de",
+    "wm",
+    "localip",
+    "break",
+    "uptime",
+    "cpu",
+    "gpu",
+    "memory",
+    {
+      "type": "disk",
+      "key": "Disk",
+      "format": "{name} ({size-used} / {size-total} - {size-percentage})"
+    },
+    "battery",
+    "break",
+    "colors"
+  ]
+}

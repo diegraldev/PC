@@ -1,0 +1,37 @@
+# Configuración de Ghostty — réplica del perfil "Profile 1" de Konsole
+# (Breeze, MartianMono Nerd Font 11, opacidad 50% + blur, cursor I-beam)
+
+# ---------- Fuente ----------
+font-family = MartianMono Nerd Font
+font-size = 11
+
+# ---------- Colores: sincronizados con Quickshell ----------
+theme = quickshell
+
+# ---------- Transparencia y desenfoque (Breeze: Opacity 0.5, Blur on) ----------
+background-opacity = 0.5
+background-blur = true
+
+# ---------- Cursor (Konsole: I-beam, sin animación) ----------
+cursor-style = bar
+cursor-style-blink = false
+
+# ---------- Selección / portapapeles (Konsole: AutoCopy + pegar con botón medio) ----------
+copy-on-select = primary
+middle-click-action = primary-paste
+
+# ---------- Ventana: barra de título nativa de KWin, como Konsole ----------
+window-decoration = server
+
+# ---------- Atajos estilo macOS (el perfil de Konsole usaba el esquema "macos") ----------
+# Los atajos por defecto de Ghostty (ctrl+shift+c/v/t/f) siguen activos.
+keybind = super+c=copy_to_clipboard
+keybind = super+v=paste_from_clipboard
+keybind = super+t=new_tab
+keybind = super+n=new_window
+keybind = super+w=close_surface
+keybind = super+f=start_search
+keybind = super+equal=increase_font_size:1
+keybind = super+minus=decrease_font_size:1
+keybind = super+0=reset_font_size
+theme = noctalia

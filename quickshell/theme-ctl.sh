@@ -1,0 +1,345 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+QS_DIR="$HOME/.config/quickshell"
+THEME_FILE="$QS_DIR/theme.json"
+HYPRLOCK_COLORS="$HOME/.config/hypr/theme-colors.conf"
+KBD_LED="/sys/class/leds/msi::kbd_backlight"
+MOUSE_LED="/sys/class/leds/razer::logo_backlight"
+RGB_PROFILE="$HOME/.local/share/rgb-backlight/rgb-profile.sh"
+
+mkdir -p "$QS_DIR" "$HOME/.config/hypr"
+
+# Read current syncRgb & wallpaper from existing theme.json if present
+cur_sync="true"
+cur_wall=""
+if [ -f "$THEME_FILE" ]; then
+  cur_sync=$(jq -r 'if has("syncRgb") then .syncRgb else true end' "$THEME_FILE" 2>/dev/null || echo "true")
+  cur_wall=$(jq -r '.wallpaper // ""' "$THEME_FILE" 2>/dev/null || echo "")
+fi
+
+apply_rgb_color() {
+  local c1="${1#\#}"
+  # Always use single color (c1) for both primary & secondary so Breathing stays single-color
+  if [ -w "$KBD_LED/colors" ]; then
+    printf '%s,%s' "$c1" "$c1" > "$KBD_LED/colors" 2>/dev/null || true
+  fi
+  if [ -w "$MOUSE_LED/color" ]; then
+    printf '%s' "$c1" > "$MOUSE_LED/color" 2>/dev/null || true
+  fi
+  if [ -w "$MOUSE_LED/color2" ]; then
+    printf '%s' "$c1" > "$MOUSE_LED/color2" 2>/dev/null || true
+  fi
+  [ -x "$RGB_PROFILE" ] && "$RGB_PROFILE" save all >/dev/null 2>&1 || true
+}
+
+write_hyprlock_colors() {
+  local bg="${1#\#}"
+  local accent="${2#\#}"
+  local text="${3#\#}"
+  local wall="${4:-}"
+  cat > "$HYPRLOCK_COLORS" <<EOF
+\$bg = rgb($bg)
+\$accent = rgb($accent)
+\$text = rgb($text)
+\$wallpaper = $wall
+EOF
+}
+
+write_ghostty_theme() {
+  local bg="$1" surf="$2" surfH="$3" acc="$4" acc2="$5" txt="$6" mut="$7" danger="$8" success="$9"
+  mkdir -p "$HOME/.config/ghostty/themes"
+  cat > "$HOME/.config/ghostty/themes/quickshell" <<EOF
+background = $bg
+foreground = $txt
+cursor-color = $acc
+cursor-text = $bg
+selection-background = $surfH
+selection-foreground = $txt
+palette = 0=$surf
+palette = 1=$danger
+palette = 2=$success
+palette = 3=#facc15
+palette = 4=$acc
+palette = 5=$acc2
+palette = 6=#38bdf8
+palette = 7=$txt
+palette = 8=$mut
+palette = 9=$danger
+palette = 10=$success
+palette = 11=#fde047
+palette = 12=$acc
+palette = 13=$acc2
+palette = 14=#7dd3fc
+palette = 15=#ffffff
+EOF
+  pkill -USR2 ghostty 2>/dev/null || true
+}
+
+write_btop_theme() {
+  local bg="$1" surf="$2" bord="$3" acc="$4" acc2="$5" txt="$6" mut="$7" danger="$8" success="$9"
+  mkdir -p "$HOME/.config/btop/themes"
+  cat > "$HOME/.config/btop/themes/quickshell.theme" <<EOF
+theme[main_bg]="$bg"
+theme[main_fg]="$txt"
+theme[title]="$txt"
+theme[hi_fg]="$acc"
+theme[selected_bg]="$surf"
+theme[selected_fg]="$acc"
+theme[inactive_fg]="$mut"
+theme[graph_text]="$mut"
+theme[meter_bg]="$surf"
+theme[proc_misc]="$acc2"
+theme[cpu_box]="$bord"
+theme[mem_box]="$bord"
+theme[net_box]="$bord"
+theme[proc_box]="$bord"
+theme[div_line]="$bord"
+theme[temp_start]="$success"
+theme[temp_mid]="$acc"
+theme[temp_end]="$danger"
+theme[cpu_start]="$acc"
+theme[cpu_mid]="$acc2"
+theme[cpu_end]="$danger"
+theme[free_start]="$success"
+theme[free_mid]="$acc"
+theme[free_end]="$acc2"
+theme[cached_start]="$acc2"
+theme[cached_mid]="$acc"
+theme[cached_end]="$success"
+theme[available_start]="$success"
+theme[available_mid]="$acc"
+theme[available_end]="$acc2"
+theme[used_start]="$acc"
+theme[used_mid]="$acc2"
+theme[used_end]="$danger"
+theme[download_start]="$success"
+theme[download_mid]="$acc"
+theme[download_end]="$acc2"
+theme[upload_start]="$acc2"
+theme[upload_mid]="$acc"
+theme[upload_end]="$danger"
+theme[process_start]="$acc"
+theme[process_mid]="$acc2"
+theme[process_end]="$danger"
+EOF
+}
+
+write_fastfetch_accent() {
+  local acc="$1" acc2="$2" txt="$3" mut="$4"
+  local ff="$HOME/.config/fastfetch/config.jsonc"
+  cat > "$ff" <<EOF
+{
+  "\$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
+  "logo": {
+    "source": "cachyos",
+    "color": {
+      "1": "$acc",
+      "2": "$acc2",
+      "3": "$mut"
+    }
+  },
+  "display": {
+    "color": {
+      "keys": "$acc",
+      "title": "$acc2",
+      "output": "$txt",
+      "separator": "$mut"
+    }
+  },
+  "modules": [
+    "break",
+    "break",
+    "break",
+    "title",
+    "os",
+    "host",
+    "kernel",
+    "shell",
+    "de",
+    "wm",
+    "localip",
+    "break",
+    "uptime",
+    "cpu",
+    "gpu",
+    "memory",
+    {
+      "type": "disk",
+      "key": "Disk",
+      "format": "{name} ({size-used} / {size-total} - {size-percentage})"
+    },
+    "battery",
+    "break",
+    "colors"
+  ]
+}
+EOF
+}
+
+write_starship_theme() {
+  local bg="$1" surf="$2" acc="$3" acc2="$4" txt="$5" danger="$6"
+  cat > "$HOME/.config/starship.toml" <<EOF
+format = """
+[](bg:none fg:$acc)\\
+\$username\\
+[](bg:$surf fg:$acc)\\
+\$directory\\
+[ ](fg:$surf)\\
+"""
+
+[username]
+show_always = true
+style_user = "bg:$acc fg:$bg bold"
+style_root = "bg:$danger fg:$bg bold"
+format = '[ \$user](\$style)'
+
+[directory]
+style = "bg:$surf fg:$txt bold"
+format = "[\$path](\$style)"
+truncation_length = 3
+fish_style_pwd_dir_length = 2
+EOF
+}
+
+write_theme() {
+  local name="$1" bg="$2" bgAlpha="$3" surface="$4" surfaceHover="$5"
+  local border="$6" accent="$7" accent2="$8" text="$9" textMuted="${10}"
+  local danger="${11}" success="${12}" wall="${13}" syncRgb="${14}"
+
+  jq -n \
+    --arg name "$name" \
+    --arg bg "$bg" \
+    --argjson bgAlpha "$bgAlpha" \
+    --arg surface "$surface" \
+    --arg surfaceHover "$surfaceHover" \
+    --arg border "$border" \
+    --arg accent "$accent" \
+    --arg accent2 "$accent2" \
+    --arg text "$text" \
+    --arg textMuted "$textMuted" \
+    --arg danger "$danger" \
+    --arg success "$success" \
+    --arg wallpaper "$wall" \
+    --argjson syncRgb "$syncRgb" \
+    '{
+      name: $name,
+      bg: $bg,
+      bgAlpha: $bgAlpha,
+      surface: $surface,
+      surfaceHover: $surfaceHover,
+      border: $border,
+      accent: $accent,
+      accent2: $accent2,
+      text: $text,
+      textMuted: $textMuted,
+      danger: $danger,
+      success: $success,
+      wallpaper: $wallpaper,
+      syncRgb: $syncRgb
+    }' > "${THEME_FILE}.tmp" && mv "${THEME_FILE}.tmp" "$THEME_FILE"
+
+  write_hyprlock_colors "$bg" "$accent" "$text" "$wall"
+  write_ghostty_theme "$bg" "$surface" "$surfaceHover" "$accent" "$accent2" "$text" "$textMuted" "$danger" "$success"
+  write_btop_theme "$bg" "$surface" "$border" "$accent" "$accent2" "$text" "$textMuted" "$danger" "$success"
+  write_fastfetch_accent "$accent" "$accent2" "$text" "$textMuted"
+  write_starship_theme "$bg" "$surface" "$accent" "$accent2" "$text" "$danger"
+
+  if [ "$syncRgb" = "true" ]; then
+    apply_rgb_color "$accent" "$accent2"
+  fi
+}
+
+cmd="${1:-preset}"
+shift || true
+
+case "$cmd" in
+  preset)
+    p="${1:-amethyst}"
+    case "$p" in
+      amethyst)
+        write_theme "amethyst" "#120f1c" 0.88 "#1d182d" "#28213d" "#3b3058" "#b48eff" "#f472b6" "#f3efff" "#9c91b8" "#f87171" "#4ade80" "$cur_wall" "$cur_sync"
+        ;;
+      midnight)
+        write_theme "midnight" "#0c1322" 0.88 "#152036" "#1e2d4a" "#2b3f66" "#60a5fa" "#38bdf8" "#eff6ff" "#8fa3c4" "#f87171" "#34d399" "$cur_wall" "$cur_sync"
+        ;;
+      obsidian)
+        write_theme "obsidian" "#090b10" 0.68 "#141824" "#1f2536" "#384159" "#a5b4fc" "#c084fc" "#f8fafc" "#94a3b8" "#fb7185" "#4ade80" "$cur_wall" "$cur_sync"
+        ;;
+      tokyo)
+        write_theme "tokyo" "#16161e" 0.90 "#1f2335" "#292e42" "#3b4261" "#7aa2f7" "#bb9af7" "#c0caf5" "#7982a9" "#f7768e" "#9ece6a" "$cur_wall" "$cur_sync"
+        ;;
+      catppuccin)
+        write_theme "catppuccin" "#11111b" 0.90 "#1e1e2e" "#313244" "#45475a" "#cba6f7" "#89b4fa" "#cdd6f4" "#a6adc8" "#f38ba8" "#a6e3a1" "$cur_wall" "$cur_sync"
+        ;;
+      *)
+        echo "Unknown preset: $p" >&2
+        exit 1
+        ;;
+    esac
+    ;;
+
+  wallpaper)
+    img="${1:-}"
+    [ -f "$img" ] || { echo "Wallpaper not found: $img" >&2; exit 1; }
+    # Animate wallpaper with awww
+    if pgrep -x awww-daemon >/dev/null 2>&1; then
+      awww img "$img" --transition-type grow --transition-pos 0.5,0.5 --transition-fps 60 --transition-duration 0.85 >/dev/null 2>&1 &
+    fi
+    # Extract dark palette via matugen
+    mat_json=$(matugen image "$img" --source-color-index 0 --json hex -m dark 2>/dev/null || true)
+    if [ -n "$mat_json" ] && echo "$mat_json" | jq -e '.colors.primary' >/dev/null 2>&1; then
+      bg=$(echo "$mat_json" | jq -r '.colors.surface_container_lowest.dark.color // .colors.surface.dark.color // "#11111b"')
+      surf=$(echo "$mat_json" | jq -r '.colors.surface_container.dark.color // "#1e1e2e"')
+      surfH=$(echo "$mat_json" | jq -r '.colors.surface_container_high.dark.color // "#2a2a3c"')
+      bord=$(echo "$mat_json" | jq -r '.colors.outline_variant.dark.color // "#3c3c52"')
+      acc=$(echo "$mat_json" | jq -r '.colors.primary.dark.color // "#b48eff"')
+      acc2=$(echo "$mat_json" | jq -r '.colors.tertiary.dark.color // .colors.secondary.dark.color // "#7aa2f7"')
+      txt=$(echo "$mat_json" | jq -r '.colors.on_surface.dark.color // "#f3efff"')
+      mut=$(echo "$mat_json" | jq -r '.colors.on_surface_variant.dark.color // "#a6adc8"')
+      write_theme "dynamic" "$bg" 0.84 "$surf" "$surfH" "$bord" "$acc" "$acc2" "$txt" "$mut" "#f87171" "#4ade80" "$img" "$cur_sync"
+    else
+      # Fallback: just update wallpaper field
+      jq --arg w "$img" '.wallpaper = $w' "$THEME_FILE" > "${THEME_FILE}.tmp" && mv "${THEME_FILE}.tmp" "$THEME_FILE"
+    fi
+    ;;
+
+  sync-rgb)
+    val="${1:-true}"
+    jq --argjson s "$val" '.syncRgb = $s' "$THEME_FILE" > "${THEME_FILE}.tmp" && mv "${THEME_FILE}.tmp" "$THEME_FILE"
+    if [ "$val" = "true" ]; then
+      acc=$(jq -r '.accent' "$THEME_FILE")
+      acc2=$(jq -r '.accent2' "$THEME_FILE")
+      apply_rgb_color "$acc" "$acc2"
+    fi
+    ;;
+
+  rgb-set)
+    # rgb-set <kbd|mouse> <mode|effect> <speed> <brightness> [hex1] [hex2]
+    dev="$1"; mode="$2"; speed="$3"; bright="$4"; hex1="${5:-}"; hex2="${6:-}"
+    if [ "$dev" = "kbd" ]; then
+      [ -w "$KBD_LED/mode" ] && printf '%s' "$mode" > "$KBD_LED/mode" 2>/dev/null || true
+      [ -w "$KBD_LED/speed" ] && printf '%s' "$speed" > "$KBD_LED/speed" 2>/dev/null || true
+      busctl --system call org.freedesktop.UPower /org/freedesktop/UPower/KbdBacklight org.freedesktop.UPower.KbdBacklight SetBrightness i "$bright" >/dev/null 2>&1 || true
+      if [ -n "$hex1" ] && [ -w "$KBD_LED/colors" ]; then
+        printf '%s,%s' "${hex1#\#}" "${hex2#\#}" > "$KBD_LED/colors" 2>/dev/null || true
+      fi
+    elif [ "$dev" = "mouse" ]; then
+      [ -w "$MOUSE_LED/effect" ] && printf '%s' "$mode" > "$MOUSE_LED/effect" 2>/dev/null || true
+      [ -w "$MOUSE_LED/speed" ] && printf '%s' "$speed" > "$MOUSE_LED/speed" 2>/dev/null || true
+      [ -w "$MOUSE_LED/brightness" ] && printf '%s' "$bright" > "$MOUSE_LED/brightness" 2>/dev/null || true
+      if [ -n "$hex1" ] && [ -w "$MOUSE_LED/color" ]; then
+        printf '%s' "${hex1#\#}" > "$MOUSE_LED/color" 2>/dev/null || true
+      fi
+      if [ -n "$hex2" ] && [ -w "$MOUSE_LED/color2" ]; then
+        printf '%s' "${hex2#\#}" > "$MOUSE_LED/color2" 2>/dev/null || true
+      fi
+    fi
+    [ -x "$RGB_PROFILE" ] && "$RGB_PROFILE" save all >/dev/null 2>&1 || true
+    ;;
+
+  *)
+    echo "Usage: $0 {preset <name>|wallpaper <path>|sync-rgb <true|false>|rgb-set ...}" >&2
+    exit 1
+    ;;
+esac
