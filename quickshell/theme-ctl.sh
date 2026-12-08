@@ -202,6 +202,99 @@ fish_style_pwd_dir_length = 2
 EOF
 }
 
+hex_to_rgb() {
+  local h="${1#\#}"
+  printf '%d, %d, %d' "$((16#${h:0:2}))" "$((16#${h:2:2}))" "$((16#${h:4:2}))"
+}
+
+write_spotifast_theme() {
+  local bg="$1" surf="$2" surfH="$3" bord="$4" acc="$5" acc2="$6" txt="$7" mut="$8" danger="$9"
+  local dir="$HOME/.config/spotifast/themes"
+  mkdir -p "$dir"
+  cat > "$dir/Quickshell.json" <<EOF
+{
+  "base": "dark",
+  "colors": {
+    "window": "${bg}cc",
+    "panel": "${surf}b8",
+    "surface": "${surf}d8",
+    "surface_hover": "${surfH}e6",
+    "surface_active": "${bord}e6",
+    "outline": "${bord}aa",
+    "text": "${txt}",
+    "secondary": "${mut}",
+    "dim": "${mut}99",
+    "accent": "${acc}",
+    "accent_hover": "${acc2}",
+    "on_accent": "${bg}",
+    "danger": "${danger}",
+    "warning": "#facc15",
+    "overlay": "${bg}cc",
+    "shadow": "#00000066",
+    "tint": "${acc}26"
+  }
+}
+EOF
+  if pgrep -x spotifast >/dev/null 2>&1; then
+    spotifast reload-themes >/dev/null 2>&1 || true
+  fi
+}
+
+write_gtk4_glass_theme() {
+  local bg="$1" surf="$2" surfH="$3" bord="$4" acc="$5" txt="$6" mut="$7" danger="$8" success="$9"
+  local bg_rgb surf_rgb surfH_rgb bord_rgb
+  bg_rgb=$(hex_to_rgb "$bg")
+  surf_rgb=$(hex_to_rgb "$surf")
+  surfH_rgb=$(hex_to_rgb "$surfH")
+  bord_rgb=$(hex_to_rgb "$bord")
+  mkdir -p "$HOME/.config/gtk-4.0"
+  cat > "$HOME/.config/gtk-4.0/quickshell-glass.css" <<EOF
+@define-color accent_color $acc;
+@define-color accent_bg_color $acc;
+@define-color accent_fg_color $bg;
+@define-color destructive_color $danger;
+@define-color destructive_bg_color $danger;
+@define-color destructive_fg_color $bg;
+@define-color success_color $success;
+@define-color success_bg_color $success;
+@define-color success_fg_color $bg;
+
+@define-color window_bg_color rgba($bg_rgb, 0.72);
+@define-color window_fg_color $txt;
+@define-color view_bg_color rgba($bg_rgb, 0.52);
+@define-color view_fg_color $txt;
+@define-color headerbar_bg_color rgba($surf_rgb, 0.62);
+@define-color headerbar_fg_color $txt;
+@define-color headerbar_backdrop_color rgba($bg_rgb, 0.55);
+@define-color headerbar_border_color rgba($bord_rgb, 0.45);
+@define-color sidebar_bg_color rgba($surf_rgb, 0.48);
+@define-color sidebar_fg_color $txt;
+@define-color sidebar_backdrop_color rgba($bg_rgb, 0.42);
+@define-color secondary_sidebar_bg_color rgba($surf_rgb, 0.44);
+@define-color card_bg_color rgba($surf_rgb, 0.66);
+@define-color card_fg_color $txt;
+@define-color dialog_bg_color rgba($bg_rgb, 0.90);
+@define-color dialog_fg_color $txt;
+@define-color popover_bg_color rgba($surf_rgb, 0.92);
+@define-color popover_fg_color $txt;
+
+window.background {
+  background-color: @window_bg_color;
+}
+
+headerbar {
+  background-color: @headerbar_bg_color;
+  box-shadow: none;
+}
+
+textview,
+textview text {
+  background-color: transparent;
+  color: $txt;
+}
+EOF
+}
+
 write_luciole_theme() {
   local bg="$1" surf="$2" surfH="$3" bord="$4" acc="$5" acc2="$6" txt="$7" mut="$8" danger="$9"
   mkdir -p "$HOME/.config/luciole"
@@ -287,6 +380,8 @@ write_theme() {
   write_fastfetch_accent "$accent" "$accent2" "$text" "$textMuted"
   write_starship_theme "$bg" "$surface" "$accent" "$accent2" "$text" "$danger"
   write_luciole_theme "$bg" "$surface" "$surfaceHover" "$border" "$accent" "$accent2" "$text" "$textMuted" "$danger"
+  write_spotifast_theme "$bg" "$surface" "$surfaceHover" "$border" "$accent" "$accent2" "$text" "$textMuted" "$danger"
+  write_gtk4_glass_theme "$bg" "$surface" "$surfaceHover" "$border" "$accent" "$text" "$textMuted" "$danger" "$success"
 
   if [ "$syncRgb" = "true" ]; then
     apply_rgb_color "$accent" "$accent2"

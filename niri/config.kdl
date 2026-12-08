@@ -137,6 +137,12 @@ window-rule {
     default-column-width { proportion 0.5; }
 }
 
+// Frosted glass window opacity for Spotifast (pairs with global Niri blur + Quickshell.json theme)
+window-rule {
+    match app-id="^spotifast$"
+    opacity 0.86
+}
+
 // Noctalia settings should open as a floating panel.
 window-rule {
     match app-id="dev.noctalia.Noctalia"
