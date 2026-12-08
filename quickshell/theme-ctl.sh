@@ -278,14 +278,35 @@ write_gtk4_glass_theme() {
 @define-color popover_bg_color rgba($surf_rgb, 0.90);
 @define-color popover_fg_color $txt;
 
+/* Libadwaita 1.6+ / GNOME 51 CSS Custom Properties */
+:root {
+  --accent-bg-color: $acc;
+  --accent-fg-color: $bg;
+  --accent-color: $acc;
+  --window-bg-color: rgba($bg_rgb, 0.55);
+  --window-fg-color: $txt;
+  --view-bg-color: transparent;
+  --view-fg-color: $txt;
+  --headerbar-bg-color: rgba($bg_rgb, 0.70);
+  --headerbar-fg-color: $txt;
+  --headerbar-backdrop-color: rgba($bg_rgb, 0.64);
+  --sidebar-bg-color: rgba($bg_rgb, 0.66);
+  --sidebar-fg-color: $txt;
+  --sidebar-backdrop-color: rgba($bg_rgb, 0.60);
+  --secondary-sidebar-bg-color: rgba($bg_rgb, 0.64);
+  --card-bg-color: rgba($surf_rgb, 0.62);
+  --dialog-bg-color: rgba($bg_rgb, 0.88);
+  --popover-bg-color: rgba($surf_rgb, 0.90);
+}
+
 window.background {
-  background-color: @window_bg_color;
+  background-color: rgba($bg_rgb, 0.55);
 }
 
 headerbar,
 .top-bar,
 toolbarview > .top-bar {
-  background-color: @headerbar_bg_color;
+  background-color: rgba($bg_rgb, 0.70);
   background-image: none;
   box-shadow: none;
 }
@@ -305,9 +326,13 @@ gutter,
   color: $mut;
 }
 
-/* Loupe Image Viewer: transparent frosted-glass canvas behind images (image itself stays 100% opaque!) */
+/* Loupe (GNOME Image Viewer 51): transparent frosted-glass viewport behind images */
 .image-view,
 .image-view > widget,
+.content-pane,
+overlay-split-view > .content-pane,
+toolbarview,
+carousel,
 lpimage,
 lpimageview,
 .transparent-bg {

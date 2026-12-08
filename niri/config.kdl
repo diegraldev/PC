@@ -140,6 +140,7 @@ window-rule {
 // Unified frosted glass opacity for Spotifast & Draw (matches 0.55 glass alpha of Ghostty, Luciole & GTK4)
 window-rule {
     match app-id="^spotifast$"
+    match app-id="^tldraw-studio$"
     match app-id="^draw$"
     opacity 0.78
 }
