@@ -8,8 +8,8 @@ font-size = 11
 # ---------- Colores: sincronizados con Quickshell ----------
 theme = quickshell
 
-# ---------- Transparencia y desenfoque (unified 0.55 frosted glass) ----------
-background-opacity = 0.55
+# ---------- Transparencia y desenfoque (unified 0.76 darker frosted glass) ----------
+background-opacity = 0.76
 background-blur = true
 
 # ---------- Cursor (Konsole: I-beam, sin animación) ----------

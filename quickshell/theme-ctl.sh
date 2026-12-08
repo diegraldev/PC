@@ -259,59 +259,61 @@ write_gtk4_glass_theme() {
 @define-color success_bg_color $success;
 @define-color success_fg_color $bg;
 
-@define-color window_bg_color rgba($bg_rgb, 0.55);
+@define-color window_bg_color rgba($bg_rgb, 0.76);
 @define-color window_fg_color $txt;
-@define-color view_bg_color rgba($bg_rgb, 0.45);
+@define-color view_bg_color rgba($bg_rgb, 0.68);
 @define-color view_fg_color $txt;
-@define-color headerbar_bg_color rgba($bg_rgb, 0.70);
+@define-color headerbar_bg_color rgba($surf_rgb, 0.60);
 @define-color headerbar_fg_color $txt;
-@define-color headerbar_backdrop_color rgba($bg_rgb, 0.64);
+@define-color headerbar_backdrop_color rgba($surf_rgb, 0.54);
 @define-color headerbar_border_color rgba($bord_rgb, 0.35);
-@define-color sidebar_bg_color rgba($bg_rgb, 0.66);
+@define-color sidebar_bg_color rgba($surf_rgb, 0.60);
 @define-color sidebar_fg_color $txt;
-@define-color sidebar_backdrop_color rgba($bg_rgb, 0.60);
-@define-color secondary_sidebar_bg_color rgba($bg_rgb, 0.64);
-@define-color card_bg_color rgba($surf_rgb, 0.62);
+@define-color sidebar_backdrop_color rgba($surf_rgb, 0.54);
+@define-color secondary_sidebar_bg_color rgba($surf_rgb, 0.58);
+@define-color card_bg_color rgba($surf_rgb, 0.68);
 @define-color card_fg_color $txt;
 @define-color dialog_bg_color rgba($bg_rgb, 0.88);
 @define-color dialog_fg_color $txt;
 @define-color popover_bg_color rgba($surf_rgb, 0.90);
 @define-color popover_fg_color $txt;
 
-/* Libadwaita 1.6+ / GNOME 51 CSS Custom Properties */
+/* Libadwaita 1.6+ / GNOME 51 CSS Custom Properties
+ * Two-tone glass: darker main content (0.76), slightly lighter top/side bars (0.60)
+ */
 :root {
   --accent-bg-color: $acc;
   --accent-fg-color: $bg;
   --accent-color: $acc;
-  --window-bg-color: rgba($bg_rgb, 0.55);
+  --window-bg-color: rgba($bg_rgb, 0.76);
   --window-fg-color: $txt;
   --view-bg-color: transparent;
   --view-fg-color: $txt;
-  --headerbar-bg-color: rgba($bg_rgb, 0.70);
+  --headerbar-bg-color: rgba($surf_rgb, 0.60);
   --headerbar-fg-color: $txt;
-  --headerbar-backdrop-color: rgba($bg_rgb, 0.64);
-  --sidebar-bg-color: rgba($bg_rgb, 0.66);
+  --headerbar-backdrop-color: rgba($surf_rgb, 0.54);
+  --sidebar-bg-color: rgba($surf_rgb, 0.60);
   --sidebar-fg-color: $txt;
-  --sidebar-backdrop-color: rgba($bg_rgb, 0.60);
-  --secondary-sidebar-bg-color: rgba($bg_rgb, 0.64);
-  --card-bg-color: rgba($surf_rgb, 0.62);
+  --sidebar-backdrop-color: rgba($surf_rgb, 0.54);
+  --secondary-sidebar-bg-color: rgba($surf_rgb, 0.58);
+  --card-bg-color: rgba($surf_rgb, 0.68);
   --dialog-bg-color: rgba($bg_rgb, 0.88);
   --popover-bg-color: rgba($surf_rgb, 0.90);
 }
 
 window.background {
-  background-color: rgba($bg_rgb, 0.55);
+  background-color: rgba($bg_rgb, 0.76);
 }
 
 headerbar,
 .top-bar,
 toolbarview > .top-bar {
-  background-color: rgba($bg_rgb, 0.70);
+  background-color: rgba($surf_rgb, 0.60);
   background-image: none;
   box-shadow: none;
 }
 
-/* GNOME Text Editor: transparent canvas + darker frosted-glass left line-number gutter */
+/* GNOME Text Editor: darker frosted-glass canvas + lighter frosted-glass left line-number gutter */
 textview,
 textview text {
   background-color: transparent;
@@ -322,7 +324,7 @@ textview border.left,
 textview border,
 gutter,
 .gutter {
-  background-color: rgba($bg_rgb, 0.70);
+  background-color: rgba($surf_rgb, 0.60);
   color: $mut;
 }
 
