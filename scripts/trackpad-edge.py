@@ -124,12 +124,27 @@ def main():
             dy = abs(cur_y - start_y)
             if dx < 0.08 and dy < 0.08 and (now - touch_start_time) < 0.35:
                 if (now - last_top_tap) < 0.45:
-                    run_bg(["playerctl", "play-pause"])
+                    run_bg(["bash", "-c", "playerctl play-pause && qs ipc call shell mediaAction play"])
                     last_top_tap = 0.0
                 else:
                     last_top_tap = now
         touching = False
         zone = None
+
+    def close_all():
+        for fd in [tp_fd] + list(kbd_fds) + list(mouse_fds):
+            if fd is not None:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+
+    def get_i2c_target():
+        paths = sorted(glob.glob("/dev/input/by-path/*i2c*event-mouse"))
+        return os.path.realpath(paths[0]) if paths else None
+
+    i2c_target = get_i2c_target()
+    last_dev_check = time.monotonic()
 
     watch_fds = [tp_fd] + list(kbd_fds) + list(mouse_fds)
 
@@ -137,15 +152,31 @@ def main():
         try:
             rlist, _, _ = select.select(watch_fds, [], [], 1.0)
         except OSError:
-            time.sleep(0.5)
-            continue
+            close_all()
+            return
 
         now = time.monotonic()
+
+        # Auto-rebind if udev/resume re-enumerated the I2C touchpad device!
+        if now - last_dev_check >= 4.0:
+            last_dev_check = now
+            cur_target = get_i2c_target()
+            if cur_target and cur_target != i2c_target:
+                close_all()
+                return
 
         for fd in rlist:
             try:
                 data = os.read(fd, EVENT_SIZE * 64)
+                if not data:
+                    if fd == tp_fd:
+                        close_all()
+                        return
+                    continue
             except OSError:
+                if fd == tp_fd:
+                    close_all()
+                    return
                 continue
 
             if fd in kbd_fds:
@@ -235,12 +266,14 @@ def main():
                     elif zone == "top" and not top_fired:
                         dx = cur_x - start_x
                         if dx >= 0.09:
-                            run_bg(["playerctl", "next"])
+                            run_bg(["bash", "-c", "playerctl next && qs ipc call shell mediaAction next"])
                             top_fired = True
                         elif dx <= -0.09:
-                            run_bg(["playerctl", "previous"])
+                            run_bg(["bash", "-c", "playerctl previous && qs ipc call shell mediaAction prev"])
                             top_fired = True
 
 
 if __name__ == "__main__":
-    main()
+    while True:
+        main()
+        time.sleep(1.0)

@@ -23,6 +23,24 @@ PanelWindow {
     property int ramPct: 0
     property var cavaBars: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
 
+    // Brief mini media-action feedback icon to the LEFT of Media Viewer
+    property string mediaActionIcon: ""
+    property bool mediaActionVisible: false
+
+    function showMediaAction(act) {
+        if (act === "next") mediaActionIcon = "󰒭";
+        else if (act === "prev") mediaActionIcon = "󰒮";
+        else mediaActionIcon = barWin.musicPlaying ? "󰏤" : "󰐊";
+        mediaActionVisible = true;
+        mediaActionTimer.restart();
+    }
+
+    Timer {
+        id: mediaActionTimer
+        interval: 1150
+        onTriggered: barWin.mediaActionVisible = false
+    }
+
     anchors {
         top: true
         left: true
@@ -311,12 +329,42 @@ PanelWindow {
             MouseArea { id: clkMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: barWin.toggleCalendar() }
         }
 
-        // === RIGHT: [Music-Only Media + Cava BG] · [Compact RAM Chip] · [Theme/RGB] · [Compact Horizontal Battery] · [Home Gear] ===
+        // === RIGHT: [Media Action Feedback] · [Music-Only Media + Cava BG] · [Compact RAM Chip] · [Home Gear] ===
         RowLayout {
             anchors.right: parent.right
             anchors.rightMargin: 10
             anchors.verticalCenter: parent.verticalCenter
             spacing: 7
+
+            // Mini Media Action Feedback Icon (Play/Pause/Next/Prev) to the left of Media Viewer
+            Item {
+                visible: opacity > 0.01
+                opacity: barWin.mediaActionVisible ? 1.0 : 0.0
+                implicitWidth: barWin.mediaActionVisible ? 22 : 0
+                implicitHeight: 22
+                clip: true
+
+                Behavior on implicitWidth { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 22; height: 22; radius: 7
+                    color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.22)
+                    border.width: 1
+                    border.color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.65)
+                    scale: barWin.mediaActionVisible ? 1.0 : 0.72
+                    Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: barWin.mediaActionIcon
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 12
+                        color: Theme.accent
+                    }
+                }
+            }
 
             // Music-Only Ghost Media Viewer with Cava Visualizer BEHIND thumbnail & title
             Item {

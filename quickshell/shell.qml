@@ -59,6 +59,7 @@ ShellRoot {
         function media() { closeAll("media"); media.open = !media.open; }
         function osdVolume() { osd.showVolume(); }
         function osdBrightness() { osd.showBrightness(); }
+        function mediaAction(act) { bar.showMediaAction(act); }
         function colorPicker() { closeAll(""); colorPicker.startPick(); }
     }
 }
