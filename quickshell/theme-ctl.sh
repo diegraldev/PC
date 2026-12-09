@@ -236,21 +236,24 @@ write_zapfast_theme() {
     "danger": "${danger}",
     "warning": "#facc15",
     "overlay": "${bg}dd",
-    "shadow": "#00000088",
-    "tint": "${acc}22"
+    "shadow": "#00000088"
   }
 }
 EOF
   mv "$dir/.Quickshell.json.tmp.$$" "$dir/Quickshell.json"
-  # Select it for the next launch. A running ZapFast keeps its in-memory
-  # selection; once "Quickshell" is picked in Settings > Appearance, its
-  # Linux file watcher applies every later change live (reload-themes below
-  # forces the same refresh immediately).
+  # Select dark + Quickshell.json for the next launch. A running ZapFast keeps
+  # its in-memory selection until restarted or picked once in Settings >
+  # Appearance; once active, reload-themes and its Linux file watcher apply
+  # every later change live.
   if [ -f "$HOME/.config/zapfast/settings.json" ]; then
     local tmp
     tmp=$(mktemp)
-    if jq --arg t "Quickshell.json" '.custom_theme = $t' "$HOME/.config/zapfast/settings.json" > "$tmp" 2>/dev/null; then
-      mv "$tmp" "$HOME/.config/zapfast/settings.json"
+    if jq --arg t "Quickshell.json" 'if .theme == "dark" and .custom_theme == $t then empty else .theme = "dark" | .custom_theme = $t end' "$HOME/.config/zapfast/settings.json" > "$tmp" 2>/dev/null; then
+      if [ -s "$tmp" ]; then
+        mv "$tmp" "$HOME/.config/zapfast/settings.json"
+      else
+        rm -f "$tmp"
+      fi
     else
       rm -f "$tmp"
     fi
@@ -504,9 +507,8 @@ PYEOF
   # spotifast reload-themes): writing the file alone only restyles Ardia
   # lazily, on the next sidebar interaction. `theme set` rewrites the same
   # accent through the socket and restyles at once.
-  if pgrep -f '^/usr/lib/ardia/chrome$' >/dev/null 2>&1; then
+  if [ -S "$HOME/.config/ardia/ArdiaControl.sock" ] && pgrep -f '^/usr/lib/ardia/chrome$' >/dev/null 2>&1; then
     timeout 5 ardia theme set dark.accent "$acc" >/dev/null 2>&1 || true
-    timeout 5 ardia theme use custom >/dev/null 2>&1 || true
   fi
 }
 
