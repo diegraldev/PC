@@ -467,16 +467,16 @@ EOF
   local sess="$HOME/.config/ardia/Default/Ardia/linux-session.json"
   if [ -S "$sock" ]; then
     (
-      python3 - "$bg" "$acc" "$acc2" "$txt" <<'PYEOF' 2>/dev/null || true
+      python3 - "$bg" "$acc" "$acc2" <<'PYEOF' 2>/dev/null || true
 import json, subprocess, sys
-bg_h, acc_h, acc2_h, txt_h = sys.argv[1:5]
+bg_h, acc_h, acc2_h = sys.argv[1:4]
 def h2f(h):
     h = h.lstrip('#')
     return (int(h[0:2],16)/255.0, int(h[2:4],16)/255.0, int(h[4:6],16)/255.0)
 def mix(c1, c2, t):
     return {"r": c1[0]*(1-t)+c2[0]*t, "g": c1[1]*(1-t)+c2[1]*t, "b": c1[2]*(1-t)+c2[2]*t, "a": 1.0}
-def build_theme(bg_h, acc_h, acc2_h, txt_h):
-    bg, acc, acc2, txt = h2f(bg_h), h2f(acc_h), h2f(acc2_h), h2f(txt_h)
+def build_theme(bg_h, acc_h, acc2_h):
+    bg, acc, acc2 = h2f(bg_h), h2f(acc_h), h2f(acc2_h)
     return {
         "mode": "auto",
         "angle": 0,
@@ -485,13 +485,12 @@ def build_theme(bg_h, acc_h, acc2_h, txt_h):
         "intensity": 1.0,
         "translucency": 1,
         "stops": [
-            {"color": mix(acc, txt, 0.40), "x": 0.15, "y": 0.25},
-            {"color": mix(acc, acc2, 0.35), "x": 0.55, "y": 0.50},
-            {"color": mix(bg, acc2, 0.12), "x": 0.88, "y": 0.82},
+            {"color": mix(acc, acc2, 0.25), "x": 0.15, "y": 0.25},
+            {"color": mix(bg, acc2, 0.10), "x": 0.85, "y": 0.80},
         ],
     }
 
-theme_obj = build_theme(bg_h, acc_h, acc2_h, txt_h)
+theme_obj = build_theme(bg_h, acc_h, acc2_h)
 r = subprocess.run(["ardia", "call", "profiles.list", "--json"], capture_output=True, text=True, timeout=5)
 pids = ["default"]
 if r.returncode == 0:
@@ -505,9 +504,9 @@ subprocess.run(["ardia", "theme", "use", "custom"], stdout=subprocess.DEVNULL, s
 PYEOF
     ) &
   elif [ -f "$sess" ]; then
-    python3 - "$sess" "$bg" "$acc" "$acc2" "$txt" <<'PYEOF' 2>/dev/null || true
+    python3 - "$sess" "$bg" "$acc" "$acc2" <<'PYEOF' 2>/dev/null || true
 import json, sys
-path, bg_h, acc_h, acc2_h, txt_h = sys.argv[1:6]
+path, bg_h, acc_h, acc2_h = sys.argv[1:5]
 def h2f(h):
     h = h.lstrip('#')
     return (int(h[0:2],16)/255.0, int(h[2:4],16)/255.0, int(h[4:6],16)/255.0)
@@ -518,11 +517,10 @@ def mix(c1, c2, t):
         "b": c1[2]*(1-t) + c2[2]*t,
         "a": 1.0,
     }
-bg, acc, acc2, txt = h2f(bg_h), h2f(acc_h), h2f(acc2_h), h2f(txt_h)
+bg, acc, acc2 = h2f(bg_h), h2f(acc_h), h2f(acc2_h)
 stops = [
-    {"color": mix(acc, txt, 0.40), "x": 0.15, "y": 0.25},
-    {"color": mix(acc, acc2, 0.35), "x": 0.55, "y": 0.50},
-    {"color": mix(bg, acc2, 0.12), "x": 0.88, "y": 0.82},
+    {"color": mix(acc, acc2, 0.25), "x": 0.15, "y": 0.25},
+    {"color": mix(bg, acc2, 0.10), "x": 0.85, "y": 0.80},
 ]
 with open(path, 'r', encoding='utf-8') as f:
     data = json.load(f)
