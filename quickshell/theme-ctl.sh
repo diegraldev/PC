@@ -467,29 +467,31 @@ EOF
   local sess="$HOME/.config/ardia/Default/Ardia/linux-session.json"
   if [ -S "$sock" ]; then
     (
-      python3 - "$bg" "$acc" "$acc2" <<'PYEOF' 2>/dev/null || true
+      python3 - "$bg" "$acc" "$acc2" "$txt" <<'PYEOF' 2>/dev/null || true
 import json, subprocess, sys
-bg_h, acc_h, acc2_h = sys.argv[1:4]
+bg_h, acc_h, acc2_h, txt_h = sys.argv[1:5]
 def h2f(h):
     h = h.lstrip('#')
     return (int(h[0:2],16)/255.0, int(h[2:4],16)/255.0, int(h[4:6],16)/255.0)
 def mix(c1, c2, t):
     return {"r": c1[0]*(1-t)+c2[0]*t, "g": c1[1]*(1-t)+c2[1]*t, "b": c1[2]*(1-t)+c2[2]*t, "a": 1.0}
-def build_theme(bg_h, acc_h, acc2_h):
-    bg, acc, acc2 = h2f(bg_h), h2f(acc_h), h2f(acc2_h)
+def build_theme(bg_h, acc_h, acc2_h, txt_h):
+    bg, acc, acc2, txt = h2f(bg_h), h2f(acc_h), h2f(acc2_h), h2f(txt_h)
     return {
         "mode": "auto",
+        "angle": 0,
         "texture": "grain",
         "grain": 0.06,
         "intensity": 1.0,
         "translucency": 1,
         "stops": [
-            {"color": mix(bg, acc, 0.88), "x": 0.12, "y": 0.15},
-            {"color": mix(bg, acc2, 0.10), "x": 0.88, "y": 0.85},
+            {"color": mix(acc, txt, 0.40), "x": 0.15, "y": 0.25},
+            {"color": mix(acc, acc2, 0.35), "x": 0.55, "y": 0.50},
+            {"color": mix(bg, acc2, 0.12), "x": 0.88, "y": 0.82},
         ],
     }
 
-theme_obj = build_theme(bg_h, acc_h, acc2_h)
+theme_obj = build_theme(bg_h, acc_h, acc2_h, txt_h)
 r = subprocess.run(["ardia", "call", "profiles.list", "--json"], capture_output=True, text=True, timeout=5)
 pids = ["default"]
 if r.returncode == 0:
@@ -503,9 +505,9 @@ subprocess.run(["ardia", "theme", "use", "custom"], stdout=subprocess.DEVNULL, s
 PYEOF
     ) &
   elif [ -f "$sess" ]; then
-    python3 - "$sess" "$bg" "$acc" "$acc2" <<'PYEOF' 2>/dev/null || true
+    python3 - "$sess" "$bg" "$acc" "$acc2" "$txt" <<'PYEOF' 2>/dev/null || true
 import json, sys
-path, bg_h, acc_h, acc2_h = sys.argv[1:5]
+path, bg_h, acc_h, acc2_h, txt_h = sys.argv[1:6]
 def h2f(h):
     h = h.lstrip('#')
     return (int(h[0:2],16)/255.0, int(h[2:4],16)/255.0, int(h[4:6],16)/255.0)
@@ -516,10 +518,11 @@ def mix(c1, c2, t):
         "b": c1[2]*(1-t) + c2[2]*t,
         "a": 1.0,
     }
-bg, acc, acc2 = h2f(bg_h), h2f(acc_h), h2f(acc2_h)
+bg, acc, acc2, txt = h2f(bg_h), h2f(acc_h), h2f(acc2_h), h2f(txt_h)
 stops = [
-    {"color": mix(bg, acc, 0.88), "x": 0.12, "y": 0.15},
-    {"color": mix(bg, acc2, 0.10), "x": 0.88, "y": 0.85},
+    {"color": mix(acc, txt, 0.40), "x": 0.15, "y": 0.25},
+    {"color": mix(acc, acc2, 0.35), "x": 0.55, "y": 0.50},
+    {"color": mix(bg, acc2, 0.12), "x": 0.88, "y": 0.82},
 ]
 with open(path, 'r', encoding='utf-8') as f:
     data = json.load(f)
@@ -530,6 +533,7 @@ for prof in data.get("profiles", {}).values():
     theme_obj = prof.get("theme")
     if isinstance(theme_obj, dict):
         theme_obj["mode"] = "auto"
+        theme_obj["angle"] = 0
         theme_obj["stops"] = stops
         theme_obj["intensity"] = 1.0
         theme_obj["translucency"] = 1
@@ -537,6 +541,7 @@ for prof in data.get("profiles", {}).values():
     presets = prof.get("presetThemes")
     if isinstance(presets, dict) and isinstance(presets.get(cur_color), dict):
         presets[cur_color]["mode"] = "auto"
+        presets[cur_color]["angle"] = 0
         presets[cur_color]["stops"] = stops
         presets[cur_color]["intensity"] = 1.0
         presets[cur_color]["translucency"] = 1
