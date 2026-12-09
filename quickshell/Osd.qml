@@ -19,7 +19,7 @@ PanelWindow {
         if (showing) { osdCloseT.stop(); _shown = true; }
         else osdCloseT.restart();
     }
-    Timer { id: osdCloseT; interval: 110; onTriggered: osdWin._shown = false }
+    Timer { id: osdCloseT; interval: Theme.durationEffectsFast + 30; onTriggered: osdWin._shown = false }
 
     visible: _shown
     WlrLayershell.layer: WlrLayer.Overlay
@@ -67,13 +67,13 @@ PanelWindow {
         id: btMonitor
         command: ["bash", "-c",
             "dbus-monitor --system \"type='signal',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged',arg0='org.bluez.Device1'\" 2>/dev/null | " +
-            "awk '/path=\\/org\\/bluez\\//{match($0,/path=([^; ]+)/,a); dev=a[1]} /string \"Connected\"/{want=1; next} want && /boolean /{val=$2; want=0; if(dev!=\"\"){print dev \"|\" val; fflush()}}'"
+            "awk '/^signal /{want=0} index($0,\"path=/org/bluez/\"){p=index($0,\"path=\"); s=substr($0,p+5); dev=substr(s,1,index(s,\";\")-1); want=0} /string \"Connected\"/{want=1; next} want && /boolean[[:space:]]+(true|false)/{if(match($0,/boolean[[:space:]]+(true|false)/,b)){print dev \"|\" b[1]; fflush()}; want=0}'"
         ]
         running: true
         stdout: SplitParser {
             onRead: line => {
                 const p = line.trim().split("|");
-                if (p.length >= 2) {
+                if (p.length >= 2 && (p[1] === "true" || p[1] === "false")) {
                     const path = p[0];
                     const conn = (p[1] === "true");
                     const mac = path.replace(/^.*dev_/, "").replace(/_/g, ":");
@@ -147,15 +147,17 @@ PanelWindow {
             y: osdWin.showing ? 0 : 10
             Behavior on y {
                 NumberAnimation {
-                    duration: osdWin.showing ? 150 : 100
-                    easing.type: osdWin.showing ? Easing.OutCubic : Easing.InCubic
+                    duration: osdWin.showing ? Theme.durationSpatialFast : Theme.durationEffectsFast
+                    easing.type: Easing.Bezier
+                    easing.bezierCurve: osdWin.showing ? Theme.curveSpatial : Theme.curveEffects
                 }
             }
         }
         Behavior on opacity {
             NumberAnimation {
-                duration: osdWin.showing ? 130 : 100
-                easing.type: Easing.OutCubic
+                duration: osdWin.showing ? Theme.durationEffects : Theme.durationEffectsFast
+                easing.type: Easing.Bezier
+                easing.bezierCurve: Theme.curveEffects
             }
         }
 

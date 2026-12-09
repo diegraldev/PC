@@ -42,12 +42,16 @@ DropPanel {
     }
     readonly property var providers: range ? (range.providers || []).slice(0, 4) : []
 
+    function shade(c, dh, dl) {
+        return Qt.hsla((c.hslHue + dh) % 1, c.hslSaturation, Math.max(0.05, Math.min(0.92, c.hslLightness + dl)), 1.0);
+    }
+
     function providerColor(id) {
-        if (id === "opencode") return "#7dd3fc";
-        if (id === "antigravity") return "#c4b5fd";
-        if (String(id).indexOf("antigravity") === 0) return "#f0abfc";
+        if (id === "opencode") return Theme.accent;
+        if (id === "antigravity") return Theme.accent2;
+        if (String(id).indexOf("antigravity") === 0) return shade(Theme.accent2, 0.10, 0.12);
         if (id === "codex") return Theme.text;
-        if (id === "claude") return "#fca5a5";
+        if (id === "claude") return Theme.danger;
         return Theme.accent;
     }
 
@@ -78,7 +82,7 @@ DropPanel {
         ];
     }
 
-    readonly property var ringColors: [Theme.accent, Theme.accent2, Theme.success]
+    readonly property var ringColors: [Theme.accent, Theme.accent2, shade(Theme.accent, 0.14, 0.10)]
     function ringColor(i) {
         return ringColors[Math.min(ringColors.length - 1, Math.max(0, i || 0))];
     }
@@ -391,8 +395,8 @@ DropPanel {
                                                     antialiasing: true
                                                     onPaint: {
                                                         var rings = [];
-                                                        if (innerWin) rings.push({ w: innerWin, c: Theme.accent2 });
-                                                        if (outerWin) rings.push({ w: outerWin, c: aiWin.providerColor(agCard.grp.id) });
+                                                        if (innerWin) rings.push({ w: innerWin, c: aiWin.providerColor(agCard.grp.id) });
+                                                        if (outerWin) rings.push({ w: outerWin, c: aiWin.shade(aiWin.providerColor(agCard.grp.id), 0, 0.18) });
                                                         aiWin.paintCluster(clusterCanvas, rings);
                                                     }
                                                     Connections {
@@ -406,14 +410,14 @@ DropPanel {
                                                     Text { text: modelData.name; font.family: Theme.fontFamily; font.pixelSize: 11; font.bold: true; color: Theme.text }
                                                     RowLayout {
                                                         Layout.fillWidth: true; spacing: 5
-                                                        Rectangle { width: 6; height: 6; radius: 3; color: Theme.accent2 }
-                                                        Text { text: "Weekly " + aiWin.pctLeft(innerWin) + " left"; font.family: Theme.fontFamily; font.pixelSize: 10; color: Theme.text }
+                                                        Rectangle { width: 6; height: 6; radius: 3; color: aiWin.providerColor(agCard.grp.id) }
+                                                        Text { text: "Weekly " + aiWin.pctLeft(innerWin) + " left"; font.family: "Geist Mono"; font.pixelSize: 11; font.bold: true; color: Theme.text }
                                                     }
                                                     Text { Layout.leftMargin: 11; text: aiWin.resetText(innerWin); font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.textMuted }
                                                     RowLayout {
                                                         Layout.fillWidth: true; spacing: 5
                                                         Rectangle { width: 6; height: 6; radius: 3; color: aiWin.providerColor(agCard.grp.id) }
-                                                        Text { text: "5-hour " + aiWin.pctLeft(outerWin) + " left"; font.family: Theme.fontFamily; font.pixelSize: 10; color: Theme.textMuted }
+                                                        Text { text: "5-hour " + aiWin.pctLeft(outerWin) + " left"; font.family: "Geist Mono"; font.pixelSize: 11; font.bold: true; color: Theme.textMuted }
                                                     }
                                                     Text { Layout.leftMargin: 11; text: aiWin.resetText(outerWin); font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.textMuted }
                                                 }
@@ -442,7 +446,7 @@ DropPanel {
                                     onPaint: {
                                         var rings = [];
                                         const wins = aiWin.orderedWindows(aiWin.opencodeGroup ? aiWin.opencodeGroup.windows : [], ["go_monthly", "go_weekly", "go_rolling"]);
-                                        const cols = [Theme.accent, Theme.accent2, Theme.success];
+                                        const cols = [Theme.accent, Theme.accent2, aiWin.shade(Theme.accent, 0.14, 0.10)];
                                         for (let i = 0; i < wins.length; i++) rings.push({ w: wins[i], c: cols[i] || Theme.accent });
                                         aiWin.paintCluster(goCluster, rings);
                                     }
@@ -480,7 +484,7 @@ DropPanel {
                                             }
                                             Text {
                                                 text: aiWin.pctLeft(modelData) + " left"
-                                                font.family: Theme.fontFamily; font.pixelSize: 11; font.bold: true
+                                                font.family: "Geist Mono"; font.pixelSize: 11; font.bold: true
                                                 color: modelData.remainingPercent <= 10 ? Theme.danger : Theme.text
                                             }
                                         }
@@ -530,7 +534,7 @@ DropPanel {
                                             }
                                             Text {
                                                 text: aiWin.pctLeft(modelData) + " left"
-                                                font.family: Theme.fontFamily; font.pixelSize: 11; font.bold: true
+                                                font.family: "Geist Mono"; font.pixelSize: 11; font.bold: true
                                                 color: modelData.remainingPercent <= 10 ? Theme.danger : Theme.text
                                             }
                                         }
@@ -574,17 +578,17 @@ DropPanel {
                                 ColumnLayout {
                                     Layout.fillWidth: true; spacing: 1
                                     Text { text: "COST"; font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.textMuted }
-                                    Text { text: aiWin.range ? aiWin.fmtCost(aiWin.range.cost) : "—"; font.family: Theme.fontFamily; font.pixelSize: 17; font.bold: true; color: Theme.text }
+                                    Text { text: aiWin.range ? aiWin.fmtCost(aiWin.range.cost) : "—"; font.family: "Geist Mono"; font.pixelSize: 17; font.bold: true; color: Theme.text }
                                 }
                                 ColumnLayout {
                                     Layout.fillWidth: true; spacing: 1
                                     Text { text: "TOKENS"; font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.textMuted }
-                                    Text { text: aiWin.range ? aiWin.fmtTokens(aiWin.range.tokens) : "—"; font.family: Theme.fontFamily; font.pixelSize: 17; font.bold: true; color: Theme.text }
+                                    Text { text: aiWin.range ? aiWin.fmtTokens(aiWin.range.tokens) : "—"; font.family: "Geist Mono"; font.pixelSize: 17; font.bold: true; color: Theme.text }
                                 }
                                 ColumnLayout {
                                     Layout.fillWidth: true; spacing: 1
                                     Text { text: "SESSIONS"; font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.textMuted }
-                                    Text { text: aiWin.range ? String(aiWin.range.sessions || 0) : "—"; font.family: Theme.fontFamily; font.pixelSize: 17; font.bold: true; color: Theme.text }
+                                    Text { text: aiWin.range ? String(aiWin.range.sessions || 0) : "—"; font.family: "Geist Mono"; font.pixelSize: 17; font.bold: true; color: Theme.text }
                                 }
                                 ColumnLayout {
                                     Layout.fillWidth: true; spacing: 1

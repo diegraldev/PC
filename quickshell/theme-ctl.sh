@@ -512,6 +512,34 @@ write_t3code_theme() {
   }
 }
 EOF
+  # Publish a server environment theme for T3 Code (hot-linked): T3 clients
+  # that select "quickshell" track updates of this file automatically.
+  # Written atomically (temp + rename) so clients never read a partial file.
+  local t3dir="$HOME/.t3/userdata/themes"
+  mkdir -p "$t3dir"
+  local tmp="$t3dir/.quickshell.json.tmp.$$"
+  cat > "$tmp" <<EOF
+{
+  "name": "Quickshell Dark",
+  "appearance": "dark",
+  "canvas": "$bg",
+  "accent": "$acc",
+  "colors": {
+    "surface": "$surf",
+    "surfaceRaised": "$surfH",
+    "text": "$txt",
+    "textMuted": "$mut",
+    "border": "$bord",
+    "input": "$surf",
+    "focus": "$acc",
+    "secondary": "$acc2",
+    "accentForeground": "$bg",
+    "error": "$danger",
+    "warning": "$acc2"
+  }
+}
+EOF
+  mv "$tmp" "$t3dir/quickshell.json"
 }
 
 write_draw_glass_css() {
@@ -643,6 +671,19 @@ cmd="${1:-preset}"
 shift || true
 
 case "$cmd" in
+  t3-export)
+    write_t3code_theme \
+      "$(jq -r .bg "$THEME_FILE")" \
+      "$(jq -r .surface "$THEME_FILE")" \
+      "$(jq -r .surfaceHover "$THEME_FILE")" \
+      "$(jq -r .border "$THEME_FILE")" \
+      "$(jq -r .accent "$THEME_FILE")" \
+      "$(jq -r .accent2 "$THEME_FILE")" \
+      "$(jq -r .text "$THEME_FILE")" \
+      "$(jq -r .textMuted "$THEME_FILE")" \
+      "$(jq -r .danger "$THEME_FILE")" \
+      "$(jq -r .success "$THEME_FILE")"
+    ;;
   preset)
     p="${1:-amethyst}"
     case "$p" in
