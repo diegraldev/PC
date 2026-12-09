@@ -134,17 +134,17 @@ write_fastfetch_accent() {
   "logo": {
     "source": "cachyos",
     "color": {
-      "1": "$acc",
-      "2": "$acc2",
-      "3": "$mut"
+      "1": "blue",
+      "2": "magenta",
+      "3": "90"
     }
   },
   "display": {
     "color": {
-      "keys": "$acc",
-      "title": "$acc2",
-      "output": "$txt",
-      "separator": "$mut"
+      "keys": "blue",
+      "title": "magenta",
+      "output": "white",
+      "separator": "90"
     }
   },
   "modules": [
@@ -177,25 +177,29 @@ write_fastfetch_accent() {
 EOF
 }
 
+# Palette-index color names on purpose (blue=palette4=accent, black=palette0=surface,
+# white=palette7=text, red=palette1=danger in the Ghostty theme): indexed cells are
+# recolored live by Ghostty on palette reload, unlike hex truecolor which stays
+# baked into already-printed prompt text.
 write_starship_theme() {
   local bg="$1" surf="$2" acc="$3" acc2="$4" txt="$5" danger="$6"
   cat > "$HOME/.config/starship.toml" <<EOF
 format = """
-[](bg:none fg:$acc)\\
+[](bg:none fg:blue)\\
 \$username\\
-[](bg:$surf fg:$acc)\\
+[](bg:black fg:blue)\\
 \$directory\\
-[ ](fg:$surf)\\
+[ ](fg:black)\\
 """
 
 [username]
 show_always = true
-style_user = "bg:$acc fg:$bg bold"
-style_root = "bg:$danger fg:$bg bold"
+style_user = "bg:blue fg:black bold"
+style_root = "bg:red fg:black bold"
 format = '[ \$user](\$style)'
 
 [directory]
-style = "bg:$surf fg:$txt bold"
+style = "bg:black fg:white bold"
 format = "[\$path](\$style)"
 truncation_length = 3
 fish_style_pwd_dir_length = 2
@@ -205,6 +209,55 @@ EOF
 hex_to_rgb() {
   local h="${1#\#}"
   printf '%d, %d, %d' "$((16#${h:0:2}))" "$((16#${h:2:2}))" "$((16#${h:4:2}))"
+}
+
+
+write_zapfast_theme() {
+  local bg="$1" surf="$2" surfH="$3" bord="$4" acc="$5" acc2="$6" txt="$7" mut="$8" danger="$9"
+  local dir="$HOME/.config/zapfast/themes"
+  [ -d "$HOME/.config/zapfast" ] || return 0
+  mkdir -p "$dir"
+  cat > "$dir/.Quickshell.json.tmp.$$" <<EOF
+{
+  "base": "dark",
+  "colors": {
+    "window": "${bg}",
+    "panel": "${surf}",
+    "surface": "${surf}",
+    "surface_hover": "${surfH}",
+    "surface_active": "${bord}",
+    "outline": "${bord}",
+    "text": "${txt}",
+    "secondary": "${mut}",
+    "dim": "${mut}aa",
+    "accent": "${acc}",
+    "accent_hover": "${acc2}",
+    "on_accent": "${bg}",
+    "danger": "${danger}",
+    "warning": "#facc15",
+    "overlay": "${bg}dd",
+    "shadow": "#00000088",
+    "tint": "${acc}22"
+  }
+}
+EOF
+  mv "$dir/.Quickshell.json.tmp.$$" "$dir/Quickshell.json"
+  # Select it for the next launch. A running ZapFast keeps its in-memory
+  # selection; once "Quickshell" is picked in Settings > Appearance, its
+  # Linux file watcher applies every later change live (reload-themes below
+  # forces the same refresh immediately).
+  if [ -f "$HOME/.config/zapfast/settings.json" ]; then
+    local tmp
+    tmp=$(mktemp)
+    if jq --arg t "Quickshell.json" '.custom_theme = $t' "$HOME/.config/zapfast/settings.json" > "$tmp" 2>/dev/null; then
+      mv "$tmp" "$HOME/.config/zapfast/settings.json"
+    else
+      rm -f "$tmp"
+    fi
+  fi
+  if pgrep -x zapfast >/dev/null 2>&1; then
+    timeout 5 zapfast reload-themes >/dev/null 2>&1 || true
+  fi
 }
 
 write_spotifast_theme() {
@@ -453,6 +506,7 @@ PYEOF
   # accent through the socket and restyles at once.
   if pgrep -f '^/usr/lib/ardia/chrome$' >/dev/null 2>&1; then
     timeout 5 ardia theme set dark.accent "$acc" >/dev/null 2>&1 || true
+    timeout 5 ardia theme use custom >/dev/null 2>&1 || true
   fi
 }
 
@@ -664,6 +718,7 @@ write_theme() {
   write_starship_theme "$bg" "$surface" "$accent" "$accent2" "$text" "$danger"
   write_luciole_theme "$bg" "$surface" "$surfaceHover" "$border" "$accent" "$accent2" "$text" "$textMuted" "$danger"
   write_spotifast_theme "$bg" "$surface" "$surfaceHover" "$border" "$accent" "$accent2" "$text" "$textMuted" "$danger"
+  write_zapfast_theme "$bg" "$surface" "$surfaceHover" "$border" "$accent" "$accent2" "$text" "$textMuted" "$danger"
   write_gtk4_glass_theme "$bg" "$surface" "$surfaceHover" "$border" "$accent" "$text" "$textMuted" "$danger" "$success"
   write_swayimg_theme "$bg" "$surface" "$surfaceHover" "$accent" "$text"
   write_ardia_theme "$bg" "$surface" "$surfaceHover" "$border" "$accent" "$accent2" "$text" "$textMuted"
