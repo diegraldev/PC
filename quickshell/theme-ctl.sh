@@ -479,7 +479,7 @@ def hls_rgba(h, l, s):
 def build_theme(acc_h):
     r, g, b = h2f(acc_h)
     h, _, s = colorsys.rgb_to_hls(r, g, b)
-    strong = hls_rgba(h, 0.44, max(s, 0.85))
+    strong = hls_rgba(h, 0.33, max(s, 0.82))
     dark = hls_rgba(h, 0.09, max(s * 0.7, 0.50))
     return {
         "mode": "auto",
@@ -520,7 +520,7 @@ def hls_rgba(h, l, s):
 r, g, b = h2f(acc_h)
 h, _, s = colorsys.rgb_to_hls(r, g, b)
 stops = [
-    {"color": hls_rgba(h, 0.44, max(s, 0.85)), "x": 0.15, "y": 0.25},
+    {"color": hls_rgba(h, 0.33, max(s, 0.82)), "x": 0.15, "y": 0.25},
     {"color": hls_rgba(h, 0.09, max(s * 0.7, 0.50)), "x": 0.85, "y": 0.80},
 ]
 with open(path, 'r', encoding='utf-8') as f:
