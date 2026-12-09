@@ -34,6 +34,40 @@ DropPanel {
     property color pickedColor: "#7e26ff"
     property bool rgbSavedFlash: false
 
+    component ThemedSlider: Slider {
+        id: ts
+        property color trackColor: Theme.accent
+        implicitHeight: 22
+        background: Rectangle {
+            x: ts.leftPadding
+            y: ts.topPadding + ts.availableHeight / 2 - height / 2
+            implicitWidth: 160
+            implicitHeight: 5
+            width: ts.availableWidth
+            height: implicitHeight
+            radius: 3
+            color: Theme.bgTranslucent
+            Rectangle {
+                width: ts.visualPosition * parent.width
+                height: parent.height
+                radius: 3
+                color: ts.trackColor
+            }
+        }
+        handle: Rectangle {
+            x: ts.leftPadding + ts.visualPosition * (ts.availableWidth - width)
+            y: ts.topPadding + ts.availableHeight / 2 - height / 2
+            implicitWidth: 14
+            implicitHeight: 14
+            radius: 7
+            color: Theme.text
+            border.width: 2
+            border.color: ts.trackColor
+            scale: ts.pressed ? 1.15 : 1.0
+            Behavior on scale { NumberAnimation { duration: 100 } }
+        }
+    }
+
     function toHex6(c) {
         const r = Math.round(c.r * 255).toString(16).padStart(2, "0");
         const g = Math.round(c.g * 255).toString(16).padStart(2, "0");
@@ -429,8 +463,9 @@ DropPanel {
                             onClicked: { homeWin.volMuted = !homeWin.volMuted; Quickshell.execDetached(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]); }
                         }
                     }
-                    Slider {
+                    ThemedSlider {
                         Layout.fillWidth: true; from: 0; to: 100; stepSize: 2
+                        trackColor: homeWin.volMuted ? Theme.danger : Theme.accent
                         value: homeWin.volPct
                         onMoved: { homeWin.volPct = Math.round(value); Quickshell.execDetached(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", String(homeWin.volPct) + "%"]); }
                     }
@@ -485,8 +520,9 @@ DropPanel {
                                 required property var modelData
                                 Layout.fillWidth: true; spacing: 6
                                 Text { text: modelData.name; font.family: Theme.fontFamily; font.pixelSize: 10; color: Theme.text; Layout.preferredWidth: 90; elide: Text.ElideRight }
-                                Slider {
+                                ThemedSlider {
                                     Layout.fillWidth: true; from: 0; to: 150; stepSize: 5; value: modelData.vol
+                                    trackColor: Theme.accent
                                     onMoved: Quickshell.execDetached(["pactl", "set-sink-input-volume", modelData.id, String(Math.round(value)) + "%"])
                                 }
                             }
@@ -513,8 +549,9 @@ DropPanel {
                 RowLayout {
                     Layout.fillWidth: true; spacing: 8
                     Text { text: "󰃠"; font.family: Theme.fontFamily; font.pixelSize: 16; color: Theme.accent2 }
-                    Slider {
+                    ThemedSlider {
                         Layout.fillWidth: true; from: 5; to: 100; stepSize: 2
+                        trackColor: Theme.accent2
                         value: homeWin.brightPct
                         onMoved: { homeWin.brightPct = Math.round(value); Quickshell.execDetached(["brightnessctl", "-d", "intel_backlight", "set", String(homeWin.brightPct) + "%"]); }
                     }
@@ -532,8 +569,9 @@ DropPanel {
                     visible: homeWin.multiMonitor && homeWin.brightExpanded
                     Layout.fillWidth: true; spacing: 8
                     Text { text: "󰍹"; font.family: Theme.fontFamily; font.pixelSize: 14; color: Theme.textMuted }
-                    Slider {
+                    ThemedSlider {
                         Layout.fillWidth: true; from: 0; to: 100; stepSize: 5; value: homeWin.extBrightPct
+                        trackColor: Theme.accent2
                         onMoved: { homeWin.extBrightPct = Math.round(value); Quickshell.execDetached(["ddcutil", "setvcp", "10", String(homeWin.extBrightPct)]); }
                     }
                     Text { text: homeWin.extBrightPct + "%"; font.family: Theme.fontFamily; font.pixelSize: 10; color: Theme.textMuted; Layout.preferredWidth: 30; horizontalAlignment: Text.AlignRight }
@@ -850,8 +888,9 @@ DropPanel {
                 RowLayout {
                     Layout.fillWidth: true; spacing: 6
                     Text { text: "󰌌"; font.family: Theme.fontFamily; font.pixelSize: 13; color: Theme.accent; Layout.preferredWidth: 18 }
-                    Slider {
+                    ThemedSlider {
                         Layout.fillWidth: true; from: 0; to: 10; stepSize: 1; value: homeWin.kbdBright
+                        trackColor: Theme.accent
                         onMoved: { homeWin.kbdBright = Math.round(value); homeWin.applyRgbNow(); }
                     }
                     Text { text: String(homeWin.kbdBright); font.family: Theme.fontFamily; font.pixelSize: 10; color: Theme.textMuted; Layout.preferredWidth: 24; horizontalAlignment: Text.AlignRight }
@@ -861,8 +900,9 @@ DropPanel {
                 RowLayout {
                     Layout.fillWidth: true; spacing: 6
                     Text { text: "󰍽"; font.family: Theme.fontFamily; font.pixelSize: 13; color: Theme.accent2; Layout.preferredWidth: 18 }
-                    Slider {
+                    ThemedSlider {
                         Layout.fillWidth: true; from: 0; to: 100; stepSize: 5; value: homeWin.mouseBright
+                        trackColor: Theme.accent2
                         onMoved: { homeWin.mouseBright = Math.round(value); homeWin.applyRgbNow(); }
                     }
                     Text { text: homeWin.mouseBright + "%"; font.family: Theme.fontFamily; font.pixelSize: 10; color: Theme.textMuted; Layout.preferredWidth: 28; horizontalAlignment: Text.AlignRight }
@@ -872,8 +912,9 @@ DropPanel {
                 RowLayout {
                     Layout.fillWidth: true; spacing: 6
                     Text { text: "󰓅"; font.family: Theme.fontFamily; font.pixelSize: 13; color: Theme.textMuted; Layout.preferredWidth: 18 }
-                    Slider {
+                    ThemedSlider {
                         Layout.fillWidth: true; from: 0; to: 3; stepSize: 1; value: homeWin.kbdSpeed
+                        trackColor: Theme.textMuted
                         onMoved: { homeWin.kbdSpeed = Math.round(value); homeWin.mouseSpeed = Math.round(value); homeWin.applyRgbNow(); }
                     }
                     Text { text: String(homeWin.kbdSpeed); font.family: Theme.fontFamily; font.pixelSize: 10; color: Theme.textMuted; Layout.preferredWidth: 24; horizontalAlignment: Text.AlignRight }
