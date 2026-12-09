@@ -468,15 +468,19 @@ EOF
   if [ -S "$sock" ]; then
     (
       python3 - "$bg" "$acc" "$acc2" <<'PYEOF' 2>/dev/null || true
-import json, subprocess, sys
+import colorsys, json, subprocess, sys
 bg_h, acc_h, acc2_h = sys.argv[1:4]
 def h2f(h):
     h = h.lstrip('#')
     return (int(h[0:2],16)/255.0, int(h[2:4],16)/255.0, int(h[4:6],16)/255.0)
-def mix(c1, c2, t):
-    return {"r": c1[0]*(1-t)+c2[0]*t, "g": c1[1]*(1-t)+c2[1]*t, "b": c1[2]*(1-t)+c2[2]*t, "a": 1.0}
-def build_theme(bg_h, acc_h, acc2_h):
-    bg, acc, acc2 = h2f(bg_h), h2f(acc_h), h2f(acc2_h)
+def hls_rgba(h, l, s):
+    r, g, b = colorsys.hls_to_rgb(h, l, s)
+    return {"r": r, "g": g, "b": b, "a": 1.0}
+def build_theme(acc_h):
+    r, g, b = h2f(acc_h)
+    h, _, s = colorsys.rgb_to_hls(r, g, b)
+    strong = hls_rgba(h, 0.44, max(s, 0.85))
+    dark = hls_rgba(h, 0.09, max(s * 0.7, 0.50))
     return {
         "mode": "auto",
         "angle": 0,
@@ -485,12 +489,12 @@ def build_theme(bg_h, acc_h, acc2_h):
         "intensity": 1.0,
         "translucency": 1,
         "stops": [
-            {"color": mix(acc, acc2, 0.25), "x": 0.15, "y": 0.25},
-            {"color": mix(bg, acc2, 0.10), "x": 0.85, "y": 0.80},
+            {"color": strong, "x": 0.15, "y": 0.25},
+            {"color": dark, "x": 0.85, "y": 0.80},
         ],
     }
 
-theme_obj = build_theme(bg_h, acc_h, acc2_h)
+theme_obj = build_theme(acc_h)
 r = subprocess.run(["ardia", "call", "profiles.list", "--json"], capture_output=True, text=True, timeout=5)
 pids = ["default"]
 if r.returncode == 0:
@@ -505,22 +509,19 @@ PYEOF
     ) &
   elif [ -f "$sess" ]; then
     python3 - "$sess" "$bg" "$acc" "$acc2" <<'PYEOF' 2>/dev/null || true
-import json, sys
+import colorsys, json, sys
 path, bg_h, acc_h, acc2_h = sys.argv[1:5]
 def h2f(h):
     h = h.lstrip('#')
     return (int(h[0:2],16)/255.0, int(h[2:4],16)/255.0, int(h[4:6],16)/255.0)
-def mix(c1, c2, t):
-    return {
-        "r": c1[0]*(1-t) + c2[0]*t,
-        "g": c1[1]*(1-t) + c2[1]*t,
-        "b": c1[2]*(1-t) + c2[2]*t,
-        "a": 1.0,
-    }
-bg, acc, acc2 = h2f(bg_h), h2f(acc_h), h2f(acc2_h)
+def hls_rgba(h, l, s):
+    r, g, b = colorsys.hls_to_rgb(h, l, s)
+    return {"r": r, "g": g, "b": b, "a": 1.0}
+r, g, b = h2f(acc_h)
+h, _, s = colorsys.rgb_to_hls(r, g, b)
 stops = [
-    {"color": mix(acc, acc2, 0.25), "x": 0.15, "y": 0.25},
-    {"color": mix(bg, acc2, 0.10), "x": 0.85, "y": 0.80},
+    {"color": hls_rgba(h, 0.44, max(s, 0.85)), "x": 0.15, "y": 0.25},
+    {"color": hls_rgba(h, 0.09, max(s * 0.7, 0.50)), "x": 0.85, "y": 0.80},
 ]
 with open(path, 'r', encoding='utf-8') as f:
     data = json.load(f)
