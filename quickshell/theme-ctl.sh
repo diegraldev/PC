@@ -457,9 +457,42 @@ write_ardia_theme() {
 }
 EOF
 
-  # Sync Ardia Profile "Diego" 2-color gradient stops in linux-session.json
+  mv "$dir/.custom.json.tmp.$$" "$dir/custom.json"
+
+  # Sync Ardia Profile "Diego" 2-color gradient stops: live via control socket
+  # when running, or directly in linux-session.json when Ardia is closed.
+  local sock="$HOME/.config/ardia/ArdiaControl.sock"
   local sess="$HOME/.config/ardia/Default/Ardia/linux-session.json"
-  if [ -f "$sess" ]; then
+  if [ -S "$sock" ]; then
+    (
+      python3 - "$bg" "$acc" "$acc2" <<'PYEOF' 2>/dev/null || true
+import json, subprocess, sys
+bg_h, acc_h, acc2_h = sys.argv[1:4]
+def h2f(h):
+    h = h.lstrip('#')
+    return (int(h[0:2],16)/255.0, int(h[2:4],16)/255.0, int(h[4:6],16)/255.0)
+def mix(c1, c2, t):
+    return {"r": c1[0]*(1-t)+c2[0]*t, "g": c1[1]*(1-t)+c2[1]*t, "b": c1[2]*(1-t)+c2[2]*t, "a": 1.0}
+bg, acc, acc2 = h2f(bg_h), h2f(acc_h), h2f(acc2_h)
+payload = {
+    "profile": "default",
+    "theme": {
+        "mode": "auto",
+        "texture": "grain",
+        "grain": 0.06,
+        "intensity": 0.75,
+        "translucency": 1,
+        "stops": [
+            {"color": mix(bg, acc, 0.28), "x": 0.25, "y": 0.25},
+            {"color": mix(bg, acc2, 0.42), "x": 0.78, "y": 0.78},
+        ],
+    },
+}
+subprocess.run(["ardia", "call", "profiles.setLook", "--params", json.dumps(payload)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+subprocess.run(["ardia", "theme", "use", "custom"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+PYEOF
+    ) &
+  elif [ -f "$sess" ]; then
     python3 - "$sess" "$bg" "$acc" "$acc2" <<'PYEOF' 2>/dev/null || true
 import json, sys
 path, bg_h, acc_h, acc2_h = sys.argv[1:5]
@@ -501,14 +534,6 @@ if isinstance(prof, dict):
     import os
     os.replace(tmp, path)
 PYEOF
-  fi
-  mv "$dir/.custom.json.tmp.$$" "$dir/custom.json"
-  # Nudge the running browser over its control socket (same idea as
-  # spotifast reload-themes): writing the file alone only restyles Ardia
-  # lazily, on the next sidebar interaction. `theme set` rewrites the same
-  # accent through the socket and restyles at once.
-  if [ -S "$HOME/.config/ardia/ArdiaControl.sock" ] && pgrep -f '^/usr/lib/ardia/chrome$' >/dev/null 2>&1; then
-    timeout 5 ardia theme set dark.accent "$acc" >/dev/null 2>&1 || true
   fi
 }
 
