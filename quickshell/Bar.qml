@@ -16,6 +16,7 @@ PanelWindow {
     signal toggleMonitor()
     signal toggleHome()
     signal toggleMedia()
+    signal toggleAi()
 
     property bool trayExpanded: false
     property bool leftAttached: false
@@ -234,7 +235,7 @@ PanelWindow {
                     }
                 }
 
-                MouseArea { id: batMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: barWin.toggleBattery() }
+                MouseArea { id: batMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onPressed: barWin.toggleBattery() }
             }
 
             Rectangle { width: 1; height: 14; color: Theme.borderTranslucent }
@@ -326,7 +327,7 @@ PanelWindow {
                 Text { Layout.alignment: Qt.AlignHCenter; text: barWin.timeStr; font.family: Theme.fontFamily; font.pixelSize: 13; font.bold: true; color: Theme.text }
                 Text { Layout.alignment: Qt.AlignHCenter; text: barWin.dateStr; font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.accent; opacity: 0.88 }
             }
-            MouseArea { id: clkMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: barWin.toggleCalendar() }
+            MouseArea { id: clkMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onPressed: barWin.toggleCalendar() }
         }
 
         // === RIGHT: [Media Action Feedback] · [Music-Only Media + Cava BG] · [Compact RAM Chip] · [Home Gear] ===
@@ -434,7 +435,16 @@ PanelWindow {
                     }
                 }
 
-                MouseArea { id: medM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: barWin.toggleMedia() }
+                MouseArea { id: medM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onPressed: barWin.toggleMedia() }
+            }
+
+            // AI Usage icon (between Media Viewer and System Monitor) — minimalist single glyph
+            Rectangle {
+                implicitWidth: 24; implicitHeight: 24; radius: 7
+                color: aiM.containsMouse ? Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.08) : "transparent"
+                Behavior on color { ColorAnimation { duration: 140 } }
+                Text { anchors.centerIn: parent; text: "󰚩"; font.family: Theme.fontFamily; font.pixelSize: 15; color: Theme.accent }
+                MouseArea { id: aiM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onPressed: barWin.toggleAi() }
             }
 
             // Compact RAM-Chip System Monitor Icon (Accent purple + crisp readable number inside!)
@@ -480,7 +490,7 @@ PanelWindow {
                     }
                 }
 
-                MouseArea { id: monM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: barWin.toggleMonitor() }
+                MouseArea { id: monM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onPressed: barWin.toggleMonitor() }
             }
 
             // Home / Settings Gear Icon (Unified Accent Color!)
@@ -489,7 +499,7 @@ PanelWindow {
                 color: homeM.containsMouse ? Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.08) : "transparent"
                 Behavior on color { ColorAnimation { duration: 140 } }
                 Text { anchors.centerIn: parent; text: "󰒓"; font.family: Theme.fontFamily; font.pixelSize: 14; color: Theme.accent }
-                MouseArea { id: homeM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: barWin.toggleHome() }
+                MouseArea { id: homeM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onPressed: barWin.toggleHome() }
             }
         }
     }
