@@ -445,7 +445,7 @@ write_ardia_theme() {
   "dark": {
     "accent": "$acc",
     "onAccent": "$bg",
-    "panel": "${bg}8a",
+    "panel": "${bg}40",
     "panelBorder": "${bord}88",
     "card": "${surf}99",
     "tabHover": "${surf}aa",
@@ -481,11 +481,11 @@ def build_theme(bg_h, acc_h, acc2_h):
         "mode": "auto",
         "texture": "grain",
         "grain": 0.06,
-        "intensity": 0.85,
+        "intensity": 1.0,
         "translucency": 1,
         "stops": [
-            {"color": mix(bg, acc, 0.30), "x": 0.15, "y": 0.15},
-            {"color": mix(bg, acc2, 0.38), "x": 0.85, "y": 0.85},
+            {"color": mix(bg, acc, 0.88), "x": 0.12, "y": 0.15},
+            {"color": mix(bg, acc2, 0.10), "x": 0.88, "y": 0.85},
         ],
     }
 
@@ -518,8 +518,8 @@ def mix(c1, c2, t):
     }
 bg, acc, acc2 = h2f(bg_h), h2f(acc_h), h2f(acc2_h)
 stops = [
-    {"color": mix(bg, acc, 0.30), "x": 0.15, "y": 0.15},
-    {"color": mix(bg, acc2, 0.38), "x": 0.85, "y": 0.85},
+    {"color": mix(bg, acc, 0.88), "x": 0.12, "y": 0.15},
+    {"color": mix(bg, acc2, 0.10), "x": 0.88, "y": 0.85},
 ]
 with open(path, 'r', encoding='utf-8') as f:
     data = json.load(f)
@@ -531,14 +531,14 @@ for prof in data.get("profiles", {}).values():
     if isinstance(theme_obj, dict):
         theme_obj["mode"] = "auto"
         theme_obj["stops"] = stops
-        theme_obj["intensity"] = 0.85
+        theme_obj["intensity"] = 1.0
         theme_obj["translucency"] = 1
         theme_obj["grain"] = 0.06
     presets = prof.get("presetThemes")
     if isinstance(presets, dict) and isinstance(presets.get(cur_color), dict):
         presets[cur_color]["mode"] = "auto"
         presets[cur_color]["stops"] = stops
-        presets[cur_color]["intensity"] = 0.85
+        presets[cur_color]["intensity"] = 1.0
         presets[cur_color]["translucency"] = 1
         presets[cur_color]["grain"] = 0.06
     tmp = path + ".tmp"
