@@ -15,3 +15,4 @@ SessionMenu 1.0 SessionMenu.qml
 Notifications 1.0 Notifications.qml
 Osd 1.0 Osd.qml
 ColorPicker 1.0 ColorPicker.qml
+RegionSelect 1.0 RegionSelect.qml

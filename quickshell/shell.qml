@@ -49,6 +49,7 @@ ShellRoot {
     Notifications { id: notifications }
     Osd { id: osd }
     ColorPicker { id: colorPicker }
+    RegionSelect { id: regionSelect }
 
     IpcHandler {
         target: "shell"
@@ -65,5 +66,7 @@ ShellRoot {
         function osdBrightness() { osd.showBrightness(); }
         function mediaAction(act: string): void { bar.showMediaAction(act); }
         function colorPicker() { closeAll(""); colorPicker.startPick(); }
+        function regionShot() { closeAll(""); regionSelect.start("shot"); }
+        function regionOcr() { closeAll(""); regionSelect.start("ocr"); }
     }
 }

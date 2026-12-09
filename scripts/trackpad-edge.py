@@ -6,7 +6,7 @@
     * Double-tap         -> Media Play/Pause (playerctl)
     * Slide right / left -> Next / Previous track (playerctl)
 """
-import fcntl, glob, os, select, struct, subprocess, time
+import fcntl, glob, os, select, struct, subprocess, sys, time
 
 EV_SYN = 0x00
 EV_KEY = 0x01
@@ -85,12 +85,18 @@ def find_devices():
     return tp_fd, tp_bounds, kbd_fds, mouse_fds
 
 
+def log(*args):
+    print(*args, flush=True)
+
+
 def run_bg(cmd):
+    log("action:", " ".join(str(c) for c in cmd))
     subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def main():
     tp_fd, (xmin, xmax, ymin, ymax), kbd_fds, mouse_fds = find_devices()
+    log(f"touchpad fd={tp_fd} bounds=({xmin},{xmax},{ymin},{ymax}) kbd={len(kbd_fds)} mouse={len(mouse_fds)}")
     if tp_fd is None:
         time.sleep(5)
         return
@@ -105,6 +111,7 @@ def main():
 
     touching = False
     slot = 0
+    slot_touch = {}
     cur_x = 0.5
     cur_y = 0.5
     start_x = 0.5
@@ -200,12 +207,12 @@ def main():
                 if etype == EV_ABS:
                     if code == ABS_MT_SLOT:
                         slot = val
-                    elif slot == 0:
-                        if code in (ABS_MT_POSITION_X, ABS_X):
-                            cur_x = (val - xmin) / xr
-                        elif code in (ABS_MT_POSITION_Y, ABS_Y):
-                            cur_y = (val - ymin) / yr
-                        elif code == ABS_MT_TRACKING_ID:
+                    elif code == ABS_MT_TRACKING_ID:
+                        # Track every slot independently: a 2nd finger changes
+                        # the current slot, and slot-0's lift must still register
+                        # (otherwise `touching` wedges True forever).
+                        slot_touch[slot] = val >= 0
+                        if slot == 0:
                             if val >= 0 and not touching:
                                 touching = True
                                 touch_start_time = now
@@ -216,6 +223,11 @@ def main():
                                 zone = None
                             elif val < 0 and touching:
                                 handle_touch_up(now)
+                    elif slot == 0:
+                        if code in (ABS_MT_POSITION_X, ABS_X):
+                            cur_x = (val - xmin) / xr
+                        elif code in (ABS_MT_POSITION_Y, ABS_Y):
+                            cur_y = (val - ymin) / yr
 
                 elif etype == EV_KEY and code == BTN_TOUCH:
                     if val == 1 and not touching:
@@ -230,11 +242,18 @@ def main():
                         handle_touch_up(now)
 
                 elif etype == EV_SYN and touching:
-                    if zone is None:
+                    if now - touch_start_time > 8.0:
+                        log("stuck touch >8s, force reset")
+                        touching = False
+                        zone = None
+                        top_fired = True
+                    if zone is None and touching:
                         start_x = cur_x
                         start_y = cur_y
                         last_step_y = cur_y
                         unlocked = ((now - last_kbd) >= KBD_SAFETY_SEC) and ((now - last_mouse) >= MOUSE_SAFETY_SEC)
+                        if unlocked:
+                            log(f"touch zone check x={cur_x:.2f} y={cur_y:.2f}")
                         if unlocked and cur_y <= 0.16:
                             zone = "top"
                         elif unlocked and cur_x >= 0.89:
