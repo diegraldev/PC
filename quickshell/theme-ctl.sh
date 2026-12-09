@@ -479,8 +479,12 @@ def hls_rgba(h, l, s):
 def build_theme(acc_h):
     r, g, b = h2f(acc_h)
     h, _, s = colorsys.rgb_to_hls(r, g, b)
-    strong = hls_rgba(h, 0.24, max(s, 0.80))
-    dark = hls_rgba(h, 0.09, max(s * 0.7, 0.50))
+    if s < 0.25:
+        strong = hls_rgba(h, 0.24, s)
+        dark = hls_rgba(h, 0.08, s)
+    else:
+        strong = hls_rgba(h, 0.24, max(s, 0.80))
+        dark = hls_rgba(h, 0.09, max(s * 0.7, 0.50))
     return {
         "mode": "auto",
         "angle": 0,
@@ -519,10 +523,16 @@ def hls_rgba(h, l, s):
     return {"r": r, "g": g, "b": b, "a": 1.0}
 r, g, b = h2f(acc_h)
 h, _, s = colorsys.rgb_to_hls(r, g, b)
-stops = [
-    {"color": hls_rgba(h, 0.24, max(s, 0.80)), "x": 0.15, "y": 0.25},
-    {"color": hls_rgba(h, 0.09, max(s * 0.7, 0.50)), "x": 0.85, "y": 0.80},
-]
+if s < 0.25:
+    stops = [
+        {"color": hls_rgba(h, 0.24, s), "x": 0.15, "y": 0.25},
+        {"color": hls_rgba(h, 0.08, s), "x": 0.85, "y": 0.80},
+    ]
+else:
+    stops = [
+        {"color": hls_rgba(h, 0.24, max(s, 0.80)), "x": 0.15, "y": 0.25},
+        {"color": hls_rgba(h, 0.09, max(s * 0.7, 0.50)), "x": 0.85, "y": 0.80},
+    ]
 with open(path, 'r', encoding='utf-8') as f:
     data = json.load(f)
 for prof in data.get("profiles", {}).values():
@@ -801,7 +811,7 @@ case "$cmd" in
         write_theme "midnight" "#090c11" 0.88 "#11161f" "#18202c" "#263142" "#84a9d9" "#7ab3cc" "#e4e8ef" "#8f9aa8" "#d98282" "#6eb89c" "$cur_wall" "$cur_sync"
         ;;
       obsidian)
-        write_theme "obsidian" "#08090c" 0.72 "#111319" "#191c24" "#282d38" "#9da6cf" "#b094cc" "#e7e9ee" "#9298a6" "#d98282" "#7ac49a" "$cur_wall" "$cur_sync"
+        write_theme "obsidian" "#0b0c0e" 0.68 "#15171b" "#1f2228" "#2e323a" "#c5cad3" "#adb4c0" "#eceef2" "#949aa6" "#d49494" "#8fbfa3" "$cur_wall" "$cur_sync"
         ;;
       tokyo)
         write_theme "tokyo" "#0b0c10" 0.90 "#13151d" "#1b1e29" "#2a2e3f" "#8ba4d6" "#ad98cf" "#dfe3f0" "#8c92a6" "#d68393" "#94b87d" "$cur_wall" "$cur_sync"
