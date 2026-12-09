@@ -376,7 +376,7 @@ write_ardia_theme() {
   local bg="$1" surf="$2" surfH="$3" bord="$4" acc="$5" acc2="$6" txt="$7" mut="$8"
   local dir="$HOME/.config/ardia/config/themes"
   mkdir -p "$dir"
-  cat > "$dir/custom.json" <<EOF
+  cat > "$dir/.custom.json.tmp.$$" <<EOF
 {
   "\$schema": "../theme.schema.json",
   "layout": {
@@ -445,6 +445,14 @@ if isinstance(prof, dict):
     import os
     os.replace(tmp, path)
 PYEOF
+  fi
+  mv "$dir/.custom.json.tmp.$$" "$dir/custom.json"
+  # Nudge the running browser over its control socket (same idea as
+  # spotifast reload-themes): writing the file alone only restyles Ardia
+  # lazily, on the next sidebar interaction. `theme set` rewrites the same
+  # accent through the socket and restyles at once.
+  if pgrep -f '^/usr/lib/ardia/chrome$' >/dev/null 2>&1; then
+    timeout 5 ardia theme set dark.accent "$acc" >/dev/null 2>&1 || true
   fi
 }
 
