@@ -79,7 +79,7 @@ EOF
 write_btop_theme() {
   local bg="$1" surf="$2" bord="$3" acc="$4" acc2="$5" txt="$6" mut="$7" danger="$8" success="$9"
   mkdir -p "$HOME/.config/btop/themes"
-  cat > "$HOME/.config/btop/themes/quickshell.theme" <<EOF
+  cat > "$HOME/.config/btop/themes/.quickshell.theme.tmp.$$" <<EOF
 theme[main_bg]="$bg"
 theme[main_fg]="$txt"
 theme[title]="$txt"
@@ -123,6 +123,8 @@ theme[process_start]="$acc"
 theme[process_mid]="$acc2"
 theme[process_end]="$danger"
 EOF
+  mv "$HOME/.config/btop/themes/.quickshell.theme.tmp.$$" "$HOME/.config/btop/themes/quickshell.theme"
+  pkill -USR2 -x btop 2>/dev/null || true
 }
 
 write_fastfetch_accent() {
