@@ -482,11 +482,11 @@ payload = {
         "mode": "auto",
         "texture": "grain",
         "grain": 0.06,
-        "intensity": 0.75,
+        "intensity": 0.65,
         "translucency": 1,
         "stops": [
-            {"color": mix(bg, acc, 0.28), "x": 0.25, "y": 0.25},
-            {"color": mix(bg, acc2, 0.42), "x": 0.78, "y": 0.78},
+            {"color": mix(bg, acc, 0.14), "x": 0.25, "y": 0.25},
+            {"color": mix(bg, acc2, 0.22), "x": 0.78, "y": 0.78},
         ],
     },
 }
@@ -510,8 +510,8 @@ def mix(c1, c2, t):
     }
 bg, acc, acc2 = h2f(bg_h), h2f(acc_h), h2f(acc2_h)
 stops = [
-    {"color": mix(bg, acc, 0.28), "x": 0.25, "y": 0.25},
-    {"color": mix(bg, acc2, 0.42), "x": 0.78, "y": 0.78},
+    {"color": mix(bg, acc, 0.14), "x": 0.25, "y": 0.25},
+    {"color": mix(bg, acc2, 0.22), "x": 0.78, "y": 0.78},
 ]
 with open(path, 'r', encoding='utf-8') as f:
     data = json.load(f)
@@ -780,19 +780,19 @@ case "$cmd" in
     p="${1:-amethyst}"
     case "$p" in
       amethyst)
-        write_theme "amethyst" "#120f1c" 0.88 "#1d182d" "#28213d" "#3b3058" "#b48eff" "#f472b6" "#f3efff" "#9c91b8" "#f87171" "#4ade80" "$cur_wall" "$cur_sync"
+        write_theme "amethyst" "#0b0a0f" 0.88 "#14121b" "#1d1a27" "#2d283b" "#a994d6" "#c98fb0" "#e6e4ed" "#9791a6" "#d98282" "#7ac49a" "$cur_wall" "$cur_sync"
         ;;
       midnight)
-        write_theme "midnight" "#0c1322" 0.88 "#152036" "#1e2d4a" "#2b3f66" "#60a5fa" "#38bdf8" "#eff6ff" "#8fa3c4" "#f87171" "#34d399" "$cur_wall" "$cur_sync"
+        write_theme "midnight" "#090c11" 0.88 "#11161f" "#18202c" "#263142" "#84a9d9" "#7ab3cc" "#e4e8ef" "#8f9aa8" "#d98282" "#6eb89c" "$cur_wall" "$cur_sync"
         ;;
       obsidian)
-        write_theme "obsidian" "#090b10" 0.68 "#141824" "#1f2536" "#384159" "#a5b4fc" "#c084fc" "#f8fafc" "#94a3b8" "#fb7185" "#4ade80" "$cur_wall" "$cur_sync"
+        write_theme "obsidian" "#08090c" 0.72 "#111319" "#191c24" "#282d38" "#9da6cf" "#b094cc" "#e7e9ee" "#9298a6" "#d98282" "#7ac49a" "$cur_wall" "$cur_sync"
         ;;
       tokyo)
-        write_theme "tokyo" "#16161e" 0.90 "#1f2335" "#292e42" "#3b4261" "#7aa2f7" "#bb9af7" "#c0caf5" "#7982a9" "#f7768e" "#9ece6a" "$cur_wall" "$cur_sync"
+        write_theme "tokyo" "#0b0c10" 0.90 "#13151d" "#1b1e29" "#2a2e3f" "#8ba4d6" "#ad98cf" "#dfe3f0" "#8c92a6" "#d68393" "#94b87d" "$cur_wall" "$cur_sync"
         ;;
       catppuccin)
-        write_theme "catppuccin" "#11111b" 0.90 "#1e1e2e" "#313244" "#45475a" "#cba6f7" "#89b4fa" "#cdd6f4" "#a6adc8" "#f38ba8" "#a6e3a1" "$cur_wall" "$cur_sync"
+        write_theme "catppuccin" "#0b0b10" 0.90 "#14141d" "#1d1d29" "#2d2d3d" "#b59fd9" "#92add6" "#e2e5f0" "#9497a8" "#d98b9e" "#94c493" "$cur_wall" "$cur_sync"
         ;;
       *)
         echo "Unknown preset: $p" >&2
