@@ -445,7 +445,7 @@ write_ardia_theme() {
   "dark": {
     "accent": "$acc",
     "onAccent": "$bg",
-    "panel": "${bg}c2",
+    "panel": "${bg}8a",
     "panelBorder": "${bord}88",
     "card": "${surf}99",
     "tabHover": "${surf}aa",
@@ -475,22 +475,30 @@ def h2f(h):
     return (int(h[0:2],16)/255.0, int(h[2:4],16)/255.0, int(h[4:6],16)/255.0)
 def mix(c1, c2, t):
     return {"r": c1[0]*(1-t)+c2[0]*t, "g": c1[1]*(1-t)+c2[1]*t, "b": c1[2]*(1-t)+c2[2]*t, "a": 1.0}
-bg, acc, acc2 = h2f(bg_h), h2f(acc_h), h2f(acc2_h)
-payload = {
-    "profile": "default",
-    "theme": {
+def build_theme(bg_h, acc_h, acc2_h):
+    bg, acc, acc2 = h2f(bg_h), h2f(acc_h), h2f(acc2_h)
+    return {
         "mode": "auto",
         "texture": "grain",
         "grain": 0.06,
-        "intensity": 0.65,
+        "intensity": 0.85,
         "translucency": 1,
         "stops": [
-            {"color": mix(bg, acc, 0.14), "x": 0.25, "y": 0.25},
-            {"color": mix(bg, acc2, 0.22), "x": 0.78, "y": 0.78},
+            {"color": mix(bg, acc, 0.30), "x": 0.15, "y": 0.15},
+            {"color": mix(bg, acc2, 0.38), "x": 0.85, "y": 0.85},
         ],
-    },
-}
-subprocess.run(["ardia", "call", "profiles.setLook", "--params", json.dumps(payload)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+    }
+
+theme_obj = build_theme(bg_h, acc_h, acc2_h)
+r = subprocess.run(["ardia", "call", "profiles.list", "--json"], capture_output=True, text=True, timeout=5)
+pids = ["default"]
+if r.returncode == 0:
+    try:
+        pids = [p["id"] for p in json.loads(r.stdout) if isinstance(p, dict) and p.get("id")] or pids
+    except Exception:
+        pass
+for pid in pids:
+    subprocess.run(["ardia", "call", "profiles.setLook", "--params", json.dumps({"profile": pid, "theme": theme_obj})], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
 subprocess.run(["ardia", "theme", "use", "custom"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
 PYEOF
     ) &
@@ -510,24 +518,27 @@ def mix(c1, c2, t):
     }
 bg, acc, acc2 = h2f(bg_h), h2f(acc_h), h2f(acc2_h)
 stops = [
-    {"color": mix(bg, acc, 0.14), "x": 0.25, "y": 0.25},
-    {"color": mix(bg, acc2, 0.22), "x": 0.78, "y": 0.78},
+    {"color": mix(bg, acc, 0.30), "x": 0.15, "y": 0.15},
+    {"color": mix(bg, acc2, 0.38), "x": 0.85, "y": 0.85},
 ]
 with open(path, 'r', encoding='utf-8') as f:
     data = json.load(f)
-prof = data.get("profiles", {}).get("default")
-if isinstance(prof, dict):
+for prof in data.get("profiles", {}).values():
+    if not isinstance(prof, dict):
+        continue
     cur_color = prof.get("color", "yellow")
     theme_obj = prof.get("theme")
     if isinstance(theme_obj, dict):
+        theme_obj["mode"] = "auto"
         theme_obj["stops"] = stops
-        theme_obj["intensity"] = 0.75
+        theme_obj["intensity"] = 0.85
         theme_obj["translucency"] = 1
         theme_obj["grain"] = 0.06
     presets = prof.get("presetThemes")
     if isinstance(presets, dict) and isinstance(presets.get(cur_color), dict):
+        presets[cur_color]["mode"] = "auto"
         presets[cur_color]["stops"] = stops
-        presets[cur_color]["intensity"] = 0.75
+        presets[cur_color]["intensity"] = 0.85
         presets[cur_color]["translucency"] = 1
         presets[cur_color]["grain"] = 0.06
     tmp = path + ".tmp"
