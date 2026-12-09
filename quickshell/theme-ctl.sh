@@ -3,6 +3,7 @@ set -euo pipefail
 
 QS_DIR="$HOME/.config/quickshell"
 THEME_FILE="$QS_DIR/theme.json"
+BLACKOUT_STATE="$QS_DIR/blackout-state.json"
 HYPRLOCK_COLORS="$HOME/.config/hypr/theme-colors.conf"
 KBD_LED="/sys/class/leds/msi::kbd_backlight"
 MOUSE_LED="/sys/class/leds/razer::logo_backlight"
@@ -784,6 +785,38 @@ write_theme() {
   fi
 }
 
+enter_blackout() {
+  if [ ! -f "$BLACKOUT_STATE" ]; then
+    local cur_b max_b cur_v
+    cur_b=$(brightnessctl -d intel_backlight get 2>/dev/null || echo "")
+    max_b=$(brightnessctl -d intel_backlight max 2>/dev/null || echo "96000")
+    if [ -z "$cur_b" ] || [ "$cur_b" -le 0 ] 2>/dev/null; then
+      cur_b=$((max_b / 2))
+    fi
+    cur_v=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null | awk '{print $2}')
+    [ -n "$cur_v" ] || cur_v="0.50"
+    jq -n --argjson b "$cur_b" --arg v "$cur_v" '{brightness: $b, volume: $v}' > "${BLACKOUT_STATE}.tmp" && mv "${BLACKOUT_STATE}.tmp" "$BLACKOUT_STATE"
+  fi
+  brightnessctl -d intel_backlight set 0 >/dev/null 2>&1 || true
+  wpctl set-volume @DEFAULT_AUDIO_SINK@ 0 >/dev/null 2>&1 || true
+}
+
+wake_blackout() {
+  local mode="${1:-clear}"
+  if [ -f "$BLACKOUT_STATE" ]; then
+    local saved_b saved_v
+    saved_b=$(jq -r '.brightness // empty' "$BLACKOUT_STATE" 2>/dev/null || true)
+    saved_v=$(jq -r '.volume // empty' "$BLACKOUT_STATE" 2>/dev/null || true)
+    if [ -n "$saved_b" ] && [ "$saved_b" -gt 0 ] 2>/dev/null; then
+      brightnessctl -d intel_backlight set "$saved_b" >/dev/null 2>&1 || true
+    fi
+    if [ -n "$saved_v" ]; then
+      wpctl set-volume @DEFAULT_AUDIO_SINK@ "$saved_v" >/dev/null 2>&1 || true
+    fi
+    [ "$mode" = "clear" ] && rm -f "$BLACKOUT_STATE"
+  fi
+}
+
 cmd="${1:-preset}"
 shift || true
 
@@ -801,7 +834,14 @@ case "$cmd" in
       "$(jq -r .danger "$THEME_FILE")" \
       "$(jq -r .success "$THEME_FILE")"
     ;;
+  wake-blackout)
+    wake_blackout "keep"
+    ;;
+  enter-blackout)
+    enter_blackout
+    ;;
   preset)
+    wake_blackout "clear"
     p="${1:-amethyst}"
     case "$p" in
       amethyst)
@@ -876,6 +916,11 @@ case "$cmd" in
       [ -w "$MOUSE_LED/color" ] && printf '%s' "${mc#\#}" > "$MOUSE_LED/color" 2>/dev/null || true
       [ -w "$MOUSE_LED/color2" ] && printf '%s' "${mc#\#}" > "$MOUSE_LED/color2" 2>/dev/null || true
       [ -x "$RGB_PROFILE" ] && "$RGB_PROFILE" save all >/dev/null 2>&1 || true
+      if [ "$wkey" = "black" ]; then
+        enter_blackout
+      else
+        wake_blackout "clear"
+      fi
     fi
     ;;
 

@@ -91,6 +91,29 @@
       "mouseColor": "b8c0cc"
     }
   },
+  "black": {
+    "bg": "#000000",
+    "bgAlpha": 1.0,
+    "surface": "#080808",
+    "surfaceHover": "#121212",
+    "border": "#1a1a1a",
+    "accent": "#737373",
+    "accent2": "#525252",
+    "text": "#a3a3a3",
+    "textMuted": "#525252",
+    "danger": "#994d4d",
+    "success": "#4d8866",
+    "rgb": {
+      "kbdMode": 1,
+      "kbdSpeed": 0,
+      "kbdBright": 0,
+      "kbdColor": "000000",
+      "mouseEffect": 1,
+      "mouseSpeed": 0,
+      "mouseBright": 0,
+      "mouseColor": "000000"
+    }
+  },
   "default": {
     "bg": "#0b0a0e",
     "bgAlpha": 0.86,

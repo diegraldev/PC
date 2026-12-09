@@ -30,16 +30,23 @@ PanelWindow {
             backdropOpacity = 1.0;
             scanProc.running = true;
             keyCatcher.forceActiveFocus();
+            if (Theme.name === "black") {
+                Quickshell.execDetached([Theme.themeCtl, "wake-blackout"]);
+            }
         } else if (!animating) {
             backdropOpacity = 0.0;
             closeT.restart();
+            if (newWallPath === "" && Theme.name === "black") {
+                Quickshell.execDetached([Theme.themeCtl, "enter-blackout"]);
+            }
         }
     }
 
     Behavior on backdropOpacity {
         NumberAnimation {
-            duration: carWin.open ? 180 : 220
-            easing.type: Easing.OutCubic
+            duration: carWin.open ? Theme.durationEffects : 220
+            easing.type: Easing.Bezier
+            easing.bezierCurve: Theme.curveEffects
         }
     }
 
@@ -95,6 +102,9 @@ PanelWindow {
         if (animating || idx < 0 || idx >= wallpapers.length) return;
         const path = wallpapers[idx];
         if (path === Theme.wallpaper) {
+            if (Theme.name === "black") {
+                Quickshell.execDetached([Theme.themeCtl, "enter-blackout"]);
+            }
             carWin.open = false;
             return;
         }
@@ -236,9 +246,9 @@ PanelWindow {
             opacity: (carWin.open && !carWin.animating) ? 1.0 : 0.0
             transform: Translate {
                 y: (carWin.open && !carWin.animating) ? 0 : 28
-                Behavior on y { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
+                Behavior on y { NumberAnimation { duration: Theme.durationEffects; easing.type: Easing.Bezier; easing.bezierCurve: Theme.curveEffects } }
             }
-            Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: Theme.durationEffects; easing.type: Easing.Bezier; easing.bezierCurve: Theme.curveEffects } }
 
             Row {
                 id: sliceRow
