@@ -34,6 +34,46 @@ apply_rgb_color() {
   [ -x "$RGB_PROFILE" ] && "$RGB_PROFILE" save all >/dev/null 2>&1 || true
 }
 
+
+# Sync the GNOME portal accent with the Quickshell theme accent (nearest
+# GNOME enum by hue; slate when the accent is near-grey). Apps that follow
+# the portal accent-color then track the global theme. Hex's dictation HUD
+# does NOT read this (its colors are shader constants), but GTK4/libadwaita
+# apps do.
+write_gnome_accent() {
+  local acc="$1"
+  command -v gsettings >/dev/null 2>&1 || return 0
+  local chosen
+  chosen=$(python3 - "$acc" <<'PYEOF' 2>/dev/null
+import colorsys, sys
+h = sys.argv[1].lstrip('#')
+r, g, b = (int(h[i:i+2], 16) / 255 for i in (0, 2, 4))
+hh, ll, ss = colorsys.rgb_to_hls(r, g, b)
+deg = hh * 360
+if ss < 0.18:
+    print("slate")
+elif deg < 15 or deg >= 345:
+    print("red")
+elif deg < 45:
+    print("orange")
+elif deg < 75:
+    print("yellow")
+elif deg < 165:
+    print("green")
+elif deg < 195:
+    print("teal")
+elif deg < 255:
+    print("blue")
+elif deg < 315:
+    print("purple")
+else:
+    print("pink")
+PYEOF
+)
+  [ -n "$chosen" ] && gsettings set org.gnome.desktop.interface accent-color "$chosen" 2>/dev/null || true
+  gsettings set org.gnome.desktop.interface color-scheme "prefer-dark" 2>/dev/null || true
+}
+
 write_hyprlock_colors() {
   local bg="${1#\#}"
   local accent="${2#\#}"
@@ -779,6 +819,7 @@ write_theme() {
   write_ardia_theme "$bg" "$surface" "$surfaceHover" "$border" "$accent" "$accent2" "$text" "$textMuted"
   write_draw_glass_css "$bg" "$surface"
   write_t3code_theme "$bg" "$surface" "$surfaceHover" "$border" "$accent" "$accent2" "$text" "$textMuted" "$danger" "$success"
+  write_gnome_accent "$accent"
 
   if [ "$syncRgb" = "true" ]; then
     apply_rgb_color "$accent" "$accent2"
