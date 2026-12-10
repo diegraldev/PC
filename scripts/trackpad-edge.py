@@ -1,12 +1,29 @@
 #!/usr/bin/env python3
-"""Touchpad Edge Controls with dual Safety Lock (3.0s keyboard / 1.5s mouse & center touchpad).
-- Right edge (X >= 89%): vertical slide -> Volume slider + Quickshell OSD
-- Left edge  (X <= 11%): vertical slide -> Brightness slider (intel_backlight) + Quickshell OSD
-- Top edge   (Y <= 16%):
-    * Double-tap         -> Media Play/Pause (playerctl)
-    * Slide right / left -> Next / Previous track (playerctl)
+"""Touchpad Edge Controls — frame-snapshot design (v2).
+
+Gestures (zone by touch START position; safety locks gate EXECUTION):
+- Right edge (X >= 87%): vertical slide -> volume +/- (wpctl) + OSD
+- Left edge  (X <= 13%): vertical slide -> brightness +/- (brightnessctl) + OSD
+- Top edge   (Y <= 16%): horizontal slide -> next/prev (playerctl);
+                          double-tap -> play/pause
+
+Why v2: v1 tracked touch lifecycle via edge transitions (tracking-id and
+BTN_TOUCH up/down events). One lost lift event wedged `touching=True`
+forever — zone frozen at "center", mouse lock self-refreshed every frame,
+and every gesture silently died. v2 derives state from LEVELS at each
+SYN_REPORT frame boundary (the evdev frame model): slot0 down/up is read
+from the current slot snapshot, so a lost event can never wedge anything —
+the next frame simply re-derives the truth. SYN_DROPPED clears the slot
+snapshot (rebuilt by the next movement frames), and a >4s event silence
+while touching ends the touch (re-begins on the next frame if the finger
+is really still down, because lifecycle is level-triggered).
+
+Safety locks: keyboard activity blocks gesture EXECUTION for 3s, external
+mouse / center-pad use for 1.5s. Sliding from the center into an edge can
+never fire (zone is fixed by start position); a touch that starts at an
+edge fires as soon as the locks expire mid-slide.
 """
-import fcntl, glob, os, select, struct, subprocess, sys, time
+import fcntl, glob, os, select, struct, subprocess, time
 
 EV_SYN = 0x00
 EV_KEY = 0x01
@@ -14,33 +31,52 @@ EV_REL = 0x02
 EV_ABS = 0x03
 
 BTN_TOUCH = 330
-ABS_MT_SLOT = 0x2f
+ABS_MT_SLOT = 0x2F
 ABS_MT_TRACKING_ID = 0x39
 ABS_MT_POSITION_X = 0x35
 ABS_MT_POSITION_Y = 0x36
 ABS_X = 0x00
 ABS_Y = 0x01
+SYN_DROPPED = 4
 
 EVENT_FMT = "llHHI"
 EVENT_SIZE = struct.calcsize(EVENT_FMT)
 
+KBD_SAFETY_SEC = 3.0
+MOUSE_SAFETY_SEC = 1.5
+EDGE_STEP = 0.045      # normalized slide distance per volume/brightness step
+TOP_SLIDE = 0.09       # normalized horizontal distance for next/prev
+RIGHT_X = 0.87
+LEFT_X = 0.13
+TOP_Y = 0.16
+
+
+def log(*args):
+    print(*args, flush=True)
+
 
 def get_abs_range(fd, axis):
-    req = 0x80184540 + axis
     buf = bytearray(24)
-    fcntl.ioctl(fd, req, buf)
-    val, mn, mx, fuzz, flat, res = struct.unpack("6i", buf)
+    fcntl.ioctl(fd, 0x80184540 + axis, buf)
+    _val, mn, mx, _fuzz, _flat, _res = struct.unpack("6i", buf)
     return mn, mx
 
 
-def find_devices():
-    tp_fd = None
-    tp_real = None
-    tp_bounds = (0, 1000, 0, 1000)
-    kbd_fds = set()
-    mouse_fds = set()
+def dev_name(real):
+    try:
+        with open(f"/sys/class/input/{os.path.basename(real)}/device/name") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
 
-    # 1. Find I2C precision touchpad
+
+def is_touchpad_node(real):
+    return any(x in dev_name(real) for x in ("Touchpad", "ETPS", "SynPS", "ELAN", "FocalTech", "MSFT"))
+
+
+def find_devices():
+    """Return (tp_fd, bounds, [(kbd_fd, name)], [(mouse_fd, name)])."""
+    tp_fd, tp_real, bounds = None, None, (0, 1000, 0, 1000)
     for p in sorted(glob.glob("/dev/input/by-path/*i2c*event-mouse")) + sorted(glob.glob("/dev/input/event*")):
         real = os.path.realpath(p)
         try:
@@ -51,53 +87,32 @@ def find_devices():
             xmin, xmax = get_abs_range(fd, ABS_MT_POSITION_X)
             ymin, ymax = get_abs_range(fd, ABS_MT_POSITION_Y)
             if xmax > xmin + 100 and ymax > ymin + 100:
-                tp_fd = fd
-                tp_real = real
-                tp_bounds = (xmin, xmax, ymin, ymax)
+                tp_fd, tp_real, bounds = fd, real, (xmin, xmax, ymin, ymax)
                 break
         except OSError:
             pass
         os.close(fd)
 
-    def dev_name(real):
-        try:
-            ev = os.path.basename(real)
-            with open(f"/sys/class/input/{ev}/device/name") as f:
-                return f.read().strip()
-        except OSError:
-            return ""
-
-    def is_touchpad_node(real):
-        return any(x in dev_name(real) for x in ("Touchpad", "ETPS", "SynPS", "ELAN", "FocalTech", "MSFT"))
-
-    # 2. Keyboards (3.0s safety lock)
-    seen_real = {tp_real}
+    kbds, mice, seen = [], [], {tp_real}
     for p in sorted(glob.glob("/dev/input/by-path/*event-kbd")):
         real = os.path.realpath(p)
-        if real in seen_real or is_touchpad_node(real):
+        if real in seen or is_touchpad_node(real):
             continue
-        seen_real.add(real)
+        seen.add(real)
         try:
-            kbd_fds.add(os.open(real, os.O_RDONLY | os.O_NONBLOCK))
+            kbds.append((os.open(real, os.O_RDONLY | os.O_NONBLOCK), dev_name(real)))
         except OSError:
             pass
-
-    # 3. External mice (1.5s safety lock)
     for p in sorted(glob.glob("/dev/input/by-path/*event-mouse")):
         real = os.path.realpath(p)
-        if real in seen_real or is_touchpad_node(real):
+        if real in seen or is_touchpad_node(real):
             continue
-        seen_real.add(real)
+        seen.add(real)
         try:
-            mouse_fds.add(os.open(real, os.O_RDONLY | os.O_NONBLOCK))
+            mice.append((os.open(real, os.O_RDONLY | os.O_NONBLOCK), dev_name(real)))
         except OSError:
             pass
-
-    return tp_fd, tp_bounds, kbd_fds, mouse_fds
-
-
-def log(*args):
-    print(*args, flush=True)
+    return tp_fd, bounds, kbds, mice
 
 
 def run_bg(cmd):
@@ -105,266 +120,251 @@ def run_bg(cmd):
     subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def main():
-    tp_fd, (xmin, xmax, ymin, ymax), kbd_fds, mouse_fds = find_devices()
-    log(f"touchpad fd={tp_fd} bounds=({xmin},{xmax},{ymin},{ymax}) kbd={len(kbd_fds)} mouse={len(mouse_fds)}")
-    if tp_fd is None:
-        time.sleep(5)
-        return
+class Daemon:
+    def __init__(self):
+        self.tp_fd, (self.xmin, self.xmax, self.ymin, self.ymax), kbds, mice = find_devices()
+        self.kbd_fds = {fd for fd, _ in kbds}
+        self.mouse_fds = {fd for fd, _ in mice}
+        self.xr = float(max(1, self.xmax - self.xmin))
+        self.yr = float(max(1, self.ymax - self.ymin))
+        log(f"touchpad fd={self.tp_fd} bounds=({self.xmin},{self.xmax},{self.ymin},{self.ymax}) "
+            f"kbd={[n for _, n in kbds]} mouse={[n for _, n in mice]}")
+        self.last_kbd = 0.0
+        self.last_mouse = 0.0
+        self.last_tp_event = time.monotonic()
+        # Frame snapshot state (rebuilt continuously from MT events).
+        self.slots = {}          # slot -> {"id": tracking_id, "x": raw, "y": raw}
+        self.cur_slot = 0
+        self.btn_touch = False
+        self.has_tracking = False
+        # Touch session state (derived from snapshot levels each frame).
+        self.touching = False
+        self.touch_start = 0.0
+        self.start_x = self.start_y = 0.5
+        self.last_step_y = 0.5
+        self.zone = None
+        self.top_fired = False
+        self.last_top_tap = 0.0
 
-    xr = float(max(1, xmax - xmin))
-    yr = float(max(1, ymax - ymin))
+    # -- derived snapshot -------------------------------------------------
+    def slot0(self):
+        return self.slots.get(0)
 
-    KBD_SAFETY_SEC = 3.0
-    MOUSE_SAFETY_SEC = 1.5
-    last_kbd = 0.0
-    last_mouse = 0.0
+    def slot0_down(self):
+        s = self.slot0()
+        if self.has_tracking:
+            return s is not None and s.get("id", -1) >= 0
+        return self.btn_touch  # fallback for non-MT devices
 
-    touching = False
-    btn_touch = False
-    slot = 0
-    slot_touch = {}
-    cur_x = 0.5
-    cur_y = 0.5
-    pos_valid_x = False
-    pos_valid_y = False
-    slot_up_since = None  # when slot0 tracking last went to "up" mid-touch
-    btn_up_since = None   # when BTN_TOUCH last went to "up" mid-touch
-    start_x = 0.5
-    start_y = 0.5
-    last_step_y = 0.5
-    zone = None  # "right", "left", "top", "center"
-    top_fired = False
-    last_top_tap = 0.0
-    touch_start_time = 0.0
+    def slot0_pos(self):
+        """Normalized (x, y) if both axes seen for slot0, else None."""
+        s = self.slot0()
+        if s is None or "x" not in s or "y" not in s:
+            return None
+        return ((s["x"] - self.xmin) / self.xr, (s["y"] - self.ymin) / self.yr)
 
-    def handle_touch_up(now):
-        nonlocal touching, zone, last_top_tap, pos_valid_x, pos_valid_y, slot_up_since, btn_up_since
-        if not touching:
+    def unlocked(self, now):
+        return ((now - self.last_kbd) >= KBD_SAFETY_SEC
+                and (now - self.last_mouse) >= MOUSE_SAFETY_SEC)
+
+    # -- touch lifecycle (level-triggered, per SYN frame) ------------------
+    def begin_touch(self, now):
+        self.touching = True
+        self.touch_start = now
+        self.start_x = self.start_y = self.last_step_y = 0.5
+        self.zone = None
+        self.top_fired = False
+
+    def end_touch(self, now, reason="lift"):
+        if not self.touching:
             return
-        unlocked_up = ((now - last_kbd) >= KBD_SAFETY_SEC) and ((now - last_mouse) >= MOUSE_SAFETY_SEC)
-        if zone == "top" and not top_fired and unlocked_up:
-            dx = abs(cur_x - start_x)
-            dy = abs(cur_y - start_y)
-            if dx < 0.08 and dy < 0.08 and (now - touch_start_time) < 0.35:
-                if (now - last_top_tap) < 0.45:
-                    run_bg(["bash", "-c", "playerctl play-pause && qs ipc call shell mediaAction play"])
-                    last_top_tap = 0.0
+        zone = self.zone
+        if zone == "top" and not self.top_fired and self.unlocked(now):
+            pos = self.slot0_pos()
+            if pos is not None:
+                dx = abs(pos[0] - self.start_x)
+                dy = abs(pos[1] - self.start_y)
+                if dx < 0.08 and dy < 0.08 and (now - self.touch_start) < 0.35:
+                    if (now - self.last_top_tap) < 0.45:
+                        run_bg(["bash", "-c", "playerctl play-pause && qs ipc call shell mediaAction play"])
+                        self.last_top_tap = 0.0
+                    else:
+                        self.last_top_tap = now
+        if zone != "center":
+            log(f"touch end zone={zone} reason={reason} dur={now-self.touch_start:.2f}s")
+        self.touching = False
+        self.zone = None
+
+    def decide_zone(self, now, pos):
+        x, y = pos
+        if y <= TOP_Y:
+            self.zone = "top"
+        elif x >= RIGHT_X:
+            self.zone = "right"
+        elif x <= LEFT_X:
+            self.zone = "left"
+        else:
+            self.zone = "center"
+        self.start_x, self.start_y = x, y
+        self.last_step_y = y
+        log(f"zone {self.zone} x={x:.2f} y={y:.2f} "
+            f"kbd_age={now-self.last_kbd:.2f} mouse_age={now-self.last_mouse:.2f}")
+
+    def on_frame(self, now):
+        """One SYN_REPORT boundary: derive lifecycle + zone + execution."""
+        down = self.slot0_down()
+        if down and not self.touching:
+            self.begin_touch(now)
+        if not down and self.touching:
+            self.end_touch(now)
+            return
+        if not self.touching:
+            return
+        pos = self.slot0_pos()
+        if pos is None:
+            return
+        x, y = pos
+        if now - self.touch_start > 20.0:  # long slide: re-anchor, keep zone
+            log("long touch >20s, re-anchor")
+            self.touch_start = now
+            self.start_x, self.start_y = x, y
+            self.last_step_y = y
+            self.top_fired = False
+        if self.zone is None:
+            self.decide_zone(now, pos)
+        if self.zone == "center":
+            self.last_mouse = now  # pad-as-mouse counts as mouse activity
+            return
+        if not self.unlocked(now):
+            return  # locks gate execution only; zone stays decided
+        if self.zone == "right":
+            dy = self.last_step_y - y
+            if abs(dy) >= EDGE_STEP:
+                cmd = "wpctl set-volume @DEFAULT_AUDIO_SINK@ 3%+ -l 1.0" if dy > 0 else \
+                      "wpctl set-volume @DEFAULT_AUDIO_SINK@ 3%- -l 1.0"
+                run_bg(["bash", "-c", cmd + " && qs ipc call shell osdVolume"])
+                self.last_step_y = y
+        elif self.zone == "left":
+            dy = self.last_step_y - y
+            if abs(dy) >= EDGE_STEP:
+                cmd = "brightnessctl -d intel_backlight set 4%+" if dy > 0 else \
+                      "brightnessctl -d intel_backlight set 4%-"
+                run_bg(["bash", "-c", cmd + " && qs ipc call shell osdBrightness"])
+                self.last_step_y = y
+        elif self.zone == "top" and not self.top_fired:
+            dx = x - self.start_x
+            if dx >= TOP_SLIDE:
+                run_bg(["bash", "-c", "playerctl next && qs ipc call shell mediaAction next"])
+                self.top_fired = True
+            elif dx <= -TOP_SLIDE:
+                run_bg(["bash", "-c", "playerctl previous && qs ipc call shell mediaAction prev"])
+                self.top_fired = True
+
+    # -- event ingestion -----------------------------------------------------
+    def feed_touchpad(self, data, now):
+        for i in range(0, len(data) - EVENT_SIZE + 1, EVENT_SIZE):
+            _sec, _usec, etype, code, val = struct.unpack_from(EVENT_FMT, data, i)
+            if etype == EV_SYN:
+                if code == SYN_DROPPED:
+                    log("SYN_DROPPED: clearing slot snapshot (resync on next frames)")
+                    self.slots.clear()
+                    self.btn_touch = False
+                    self.end_touch(now, reason="syn_dropped")
+                    continue
+                self.last_tp_event = now
+                self.on_frame(now)
+            elif etype == EV_ABS:
+                if code == ABS_MT_SLOT:
+                    self.cur_slot = val
+                    self.slots.setdefault(val, {})
+                elif code == ABS_MT_TRACKING_ID:
+                    self.has_tracking = True
+                    self.slots.setdefault(self.cur_slot, {})["id"] = val
+                elif self.cur_slot == 0:
+                    s = self.slots.setdefault(0, {})
+                    if code in (ABS_MT_POSITION_X, ABS_X):
+                        s["x"] = val
+                    elif code in (ABS_MT_POSITION_Y, ABS_Y):
+                        s["y"] = val
+            elif etype == EV_KEY and code == BTN_TOUCH:
+                self.btn_touch = (val == 1)
+
+    def feed_aux(self, fd, data, now):
+        is_kbd = fd in self.kbd_fds
+        for i in range(0, len(data) - EVENT_SIZE + 1, EVENT_SIZE):
+            _s, _u, etype, _code, val = struct.unpack_from(EVENT_FMT, data, i)
+            if is_kbd:
+                if etype == EV_KEY and val in (1, 2):
+                    self.last_kbd = now
+            elif etype in (EV_REL, EV_KEY):
+                self.last_mouse = now
+
+    # -- main loop -----------------------------------------------------------
+    def run(self):
+        if self.tp_fd is None:
+            time.sleep(5)
+            return
+        watch = [self.tp_fd] + sorted(self.kbd_fds) + sorted(self.mouse_fds)
+        i2c_target = self._i2c_target()
+        last_dev_check = time.monotonic()
+        while True:
+            try:
+                rlist, _, _ = select.select(watch, [], [], 0.5)
+            except OSError:
+                return
+            now = time.monotonic()
+            if now - last_dev_check >= 4.0:  # udev re-enumeration check
+                last_dev_check = now
+                cur = self._i2c_target()
+                if cur and cur != i2c_target:
+                    return
+            if not rlist:
+                # No events for a while: if a touch is still marked down but
+                # the hardware went quiet, end it (level model re-begins on
+                # the next real frame if the finger is truly still there).
+                if self.touching and now - self.last_tp_event > 4.0:
+                    log("force touch-up (event silence >4s)")
+                    self.end_touch(now, reason="silence")
+                continue
+            for fd in rlist:
+                try:
+                    data = os.read(fd, EVENT_SIZE * 64)
+                except OSError:
+                    if fd == self.tp_fd:
+                        return
+                    continue
+                if not data:
+                    if fd == self.tp_fd:
+                        return
+                    continue
+                if fd == self.tp_fd:
+                    self.feed_touchpad(data, now)
                 else:
-                    last_top_tap = now
-        touching = False
-        zone = None
-        pos_valid_x = False
-        pos_valid_y = False
-        slot_up_since = None
-        btn_up_since = None
+                    self.feed_aux(fd, data, now)
 
-    def begin_touch(now):
-        nonlocal touching, touch_start_time, start_x, start_y, last_step_y
-        nonlocal top_fired, zone, pos_valid_x, pos_valid_y, slot_up_since, btn_up_since
-        touching = True
-        touch_start_time = now
-        start_x = cur_x
-        start_y = cur_y
-        last_step_y = cur_y
-        top_fired = False
-        zone = None
-        pos_valid_x = False
-        pos_valid_y = False
-        slot_up_since = None
-        btn_up_since = None
+    @staticmethod
+    def _i2c_target():
+        paths = sorted(glob.glob("/dev/input/by-path/*i2c*event-mouse"))
+        return os.path.realpath(paths[0]) if paths else None
 
-    def close_all():
-        for fd in [tp_fd] + list(kbd_fds) + list(mouse_fds):
+    def close(self):
+        for fd in [self.tp_fd] + sorted(self.kbd_fds) + sorted(self.mouse_fds):
             if fd is not None:
                 try:
                     os.close(fd)
                 except OSError:
                     pass
 
-    def get_i2c_target():
-        paths = sorted(glob.glob("/dev/input/by-path/*i2c*event-mouse"))
-        return os.path.realpath(paths[0]) if paths else None
 
-    i2c_target = get_i2c_target()
-    last_dev_check = time.monotonic()
-
-    watch_fds = [tp_fd] + list(kbd_fds) + list(mouse_fds)
-
+def main():
     while True:
+        d = Daemon()
         try:
-            rlist, _, _ = select.select(watch_fds, [], [], 1.0)
-        except OSError:
-            close_all()
-            return
-
-        now = time.monotonic()
-
-        # Auto-rebind if udev/resume re-enumerated the I2C touchpad device!
-        if now - last_dev_check >= 4.0:
-            last_dev_check = now
-            cur_target = get_i2c_target()
-            if cur_target and cur_target != i2c_target:
-                close_all()
-                return
-
-        for fd in rlist:
-            try:
-                data = os.read(fd, EVENT_SIZE * 64)
-                if not data:
-                    if fd == tp_fd:
-                        close_all()
-                        return
-                    continue
-            except OSError:
-                if fd == tp_fd:
-                    close_all()
-                    return
-                continue
-
-            if fd in kbd_fds:
-                for i in range(0, len(data) - EVENT_SIZE + 1, EVENT_SIZE):
-                    _, _, etype, code, val = struct.unpack_from(EVENT_FMT, data, i)
-                    if etype == EV_KEY and val in (1, 2):
-                        last_kbd = now
-                continue
-
-            if fd in mouse_fds:
-                for i in range(0, len(data) - EVENT_SIZE + 1, EVENT_SIZE):
-                    _, _, etype, code, val = struct.unpack_from(EVENT_FMT, data, i)
-                    if etype in (EV_REL, EV_KEY):
-                        last_mouse = now
-                continue
-
-            # Touchpad events
-            for i in range(0, len(data) - EVENT_SIZE + 1, EVENT_SIZE):
-                _, _, etype, code, val = struct.unpack_from(EVENT_FMT, data, i)
-
-                if etype == EV_ABS:
-                    if code == ABS_MT_SLOT:
-                        slot = val
-                    elif code == ABS_MT_TRACKING_ID:
-                        # Track every slot independently: a 2nd finger changes
-                        # the current slot, and slot-0's lift must still register
-                        # (otherwise `touching` wedges True forever).
-                        was_touch = slot_touch.get(slot, False)
-                        slot_touch[slot] = val >= 0
-                        if slot == 0:
-                            if val >= 0:
-                                slot_up_since = None
-                                if not touching:
-                                    begin_touch(now)
-                            else:
-                                if touching and was_touch and slot_up_since is None:
-                                    slot_up_since = now
-                                if touching and not btn_touch:
-                                    handle_touch_up(now)
-                    elif slot == 0:
-                        if code in (ABS_MT_POSITION_X, ABS_X):
-                            cur_x = (val - xmin) / xr
-                            pos_valid_x = True
-                        elif code in (ABS_MT_POSITION_Y, ABS_Y):
-                            cur_y = (val - ymin) / yr
-                            pos_valid_y = True
-
-                elif etype == EV_KEY and code == BTN_TOUCH:
-                    was_btn = btn_touch
-                    btn_touch = (val == 1)
-                    if val == 1:
-                        btn_up_since = None
-                        if not touching:
-                            begin_touch(now)
-                    elif val == 0 and touching:
-                        if was_btn and btn_up_since is None:
-                            btn_up_since = now
-                        if not slot_touch.get(0, False):
-                            handle_touch_up(now)
-
-                elif etype == EV_SYN:
-                    if code == 4:  # SYN_DROPPED: events were lost, resync state
-                        log("SYN_DROPPED: force touch-up resync")
-                        handle_touch_up(now)
-                        slot_touch.clear()
-                        btn_touch = False
-                        continue
-                    if not touching:
-                        continue
-                    # Reconcile missed lift events. A wedged `touching=True`
-                    # (both up-signals lost/stuck) previously froze the zone
-                    # decision forever and self-refreshed the mouse lock.
-                    if not slot_touch.get(0, False) and not btn_touch:
-                        log("force touch-up (reconcile: slot0 up + BTN released)")
-                        handle_touch_up(now)
-                        continue
-                    if slot_up_since is not None and now - slot_up_since > 1.5:
-                        log("force touch-up (watchdog: slot0 up >1.5s, BTN_TOUCH stuck)")
-                        handle_touch_up(now)
-                        continue
-                    if btn_up_since is not None and now - btn_up_since > 1.5:
-                        log("force touch-up (watchdog: BTN_TOUCH up >1.5s, tracking stuck)")
-                        handle_touch_up(now)
-                        continue
-                    if now - touch_start_time > 20.0:
-                        # Long slide: re-anchor instead of killing the touch
-                        # (the old 8s watchdog reset left the finger dead
-                        # until lift+retouch, which read as "broken").
-                        log("long touch >20s, re-anchor")
-                        touch_start_time = now
-                        start_x = cur_x
-                        start_y = cur_y
-                        last_step_y = cur_y
-                        top_fired = False
-
-                    # Zone is decided ONCE from the touch START position.
-                    # Sliding into an edge mid-touch (moving the cursor to the
-                    # pad edge) therefore never fires. The safety locks gate
-                    # EXECUTION (below), not the decision: a touch that starts
-                    # at an edge while locked still gestures once the lock
-                    # expires mid-slide, instead of being dead for that touch.
-                    unlocked = ((now - last_kbd) >= KBD_SAFETY_SEC) and ((now - last_mouse) >= MOUSE_SAFETY_SEC)
-                    if zone is None and touching and pos_valid_x and pos_valid_y:
-                        start_x = cur_x
-                        start_y = cur_y
-                        last_step_y = cur_y
-                        if cur_y <= 0.16:
-                            zone = "top"
-                        elif cur_x >= 0.87:
-                            zone = "right"
-                        elif cur_x <= 0.13:
-                            zone = "left"
-                        else:
-                            zone = "center"
-                        log(f"zone {zone} x={cur_x:.2f} y={cur_y:.2f} kbd_age={now-last_kbd:.2f} mouse_age={now-last_mouse:.2f}")
-
-                    if zone == "center":
-                        last_mouse = now
-                    elif zone == "right" and unlocked:
-                        dy = last_step_y - cur_y
-                        if abs(dy) >= 0.045:
-                            if dy > 0:
-                                run_bg(["bash", "-c", "wpctl set-volume @DEFAULT_AUDIO_SINK@ 3%+ -l 1.0 && qs ipc call shell osdVolume"])
-                            else:
-                                run_bg(["bash", "-c", "wpctl set-volume @DEFAULT_AUDIO_SINK@ 3%- -l 1.0 && qs ipc call shell osdVolume"])
-                            last_step_y = cur_y
-                    elif zone == "left" and unlocked:
-                        dy = last_step_y - cur_y
-                        if abs(dy) >= 0.045:
-                            if dy > 0:
-                                run_bg(["bash", "-c", "brightnessctl -d intel_backlight set 4%+ && qs ipc call shell osdBrightness"])
-                            else:
-                                run_bg(["bash", "-c", "brightnessctl -d intel_backlight set 4%- && qs ipc call shell osdBrightness"])
-                            last_step_y = cur_y
-                    elif zone == "top" and not top_fired and unlocked:
-                        dx = cur_x - start_x
-                        if dx >= 0.09:
-                            run_bg(["bash", "-c", "playerctl next && qs ipc call shell mediaAction next"])
-                            top_fired = True
-                        elif dx <= -0.09:
-                            run_bg(["bash", "-c", "playerctl previous && qs ipc call shell mediaAction prev"])
-                            top_fired = True
+            d.run()
+        finally:
+            d.close()
+        time.sleep(1.0)
 
 
 if __name__ == "__main__":
-    while True:
-        main()
-        time.sleep(1.0)
+    main()
