@@ -186,7 +186,10 @@ class Tozo:
             interface="org.freedesktop.DBus", member="AddMatch", signature="s", body=[rule]))
         self.bus.add_message_handler(self._on_msg)
         await self._call(self.notify_path, "StartNotify")
-        await asyncio.sleep(0.4)
+        # The buds push a full-state dump + settle internal state for ~1s after
+        # a fresh GATT connection; GETs issued immediately can return stale
+        # bits (e.g. anc_onoff=0 while anc_mode already reports ANC).
+        await asyncio.sleep(1.2)
 
     async def transact(self, group, cmd_id, payload=(), wait=2.5):
         """Write frame and wait for the response *with matching cmd id*.
@@ -226,9 +229,19 @@ class Tozo:
             pass
 
 
-async def read_all(t):
+STATE_GETS = {  # subset the Quickshell panels actually need (fast refresh)
+    2: ("battery", "special"), 3: ("button_config", "special"),
+    4: ("anc_onoff", "onoff"), 5: ("ht_onoff", "onoff"),
+    7: ("wind_noise_onoff", "onoff"), 8: ("leisure_onoff", "onoff"),
+    22: ("wear_detection", "onoff"), 24: ("senior_eq", "special"),
+    48: ("anc_mode", "raw"), 49: ("conn_status", "special"),
+}
+
+
+async def read_all(t, gets=None):
+    gets = gets or GETS
     out = {"device": "TOZO NC20", "mac": MAC, "states": {}, "unsupported": []}
-    for cmd_id, (key, kind) in GETS.items():
+    for cmd_id, (key, kind) in gets.items():
         payload = await t.transact(0x00, cmd_id)
         if payload is None:
             out["unsupported"].append(key)
@@ -299,6 +312,8 @@ GET_BY_KEY = {"gaming": 6, "anc": 4, "wear": 22, "ldac": 41, "adaptive": 17}
 
 async def main():
     args = sys.argv[1:]
+    fast = "--fast" in args  # skip verify re-reads (panel re-reads itself)
+    args = [a for a in args if a != "--fast"]
     t = Tozo()
     await t.connect()
     try:
@@ -308,9 +323,10 @@ async def main():
             for cmd_id in sorted(bits, key=lambda c: bits[c]):  # offs first, target on last
                 acks[cmd_id] = await t.transact(0x10, cmd_id, [bits[cmd_id]])
             verified = {}
-            for cmd_id in (4, 5, 7, 8):
-                p = await t.transact(0x00, cmd_id)
-                verified[cmd_id] = bool(p[0]) if p else None
+            if not fast:
+                for cmd_id in (4, 5, 7, 8):
+                    p = await t.transact(0x00, cmd_id)
+                    verified[cmd_id] = bool(p[0]) if p else None
             print(json.dumps({"set": "mode", "value": args[2],
                               "acks": {str(k): (list(v) if v is not None else None) for k, v in acks.items()},
                               "verified_bits": verified}))
@@ -318,12 +334,13 @@ async def main():
         if args[:1] == ["--set"] and len(args) == 3 and args[1] == "eq_preset" and args[2] in EQ_PRESETS:
             _label, gains = EQ_PRESETS[args[2]]
             ack = await t.transact(0x10, 24, senior_eq_payload(gains))
-            after = await t.transact(0x00, 24)
-            after_gains = None
-            if after and len(after) == 40:
-                after_gains = [((after[i + 2] - 256) if after[i + 2] > 127 else after[i + 2]) / 10
-                               for i in range(0, 40, 4)]
-            ok = after_gains is not None and all(abs(a - b) < 0.051 for a, b in zip(after_gains, gains))
+            after_gains, ok = None, None
+            if not fast:
+                after = await t.transact(0x00, 24)
+                if after and len(after) == 40:
+                    after_gains = [((after[i + 2] - 256) if after[i + 2] > 127 else after[i + 2]) / 10
+                                   for i in range(0, 40, 4)]
+                ok = after_gains is not None and all(abs(a - b) < 0.051 for a, b in zip(after_gains, gains))
             print(json.dumps({"set": "eq_preset", "value": args[2],
                               "ack_payload": list(ack) if ack is not None else None,
                               "verified_gains": after_gains, "verified": ok}))
@@ -331,10 +348,14 @@ async def main():
         if args[:1] == ["--set"] and len(args) == 3 and args[1] in SETS:
             key, val = args[1], 1 if args[2] == "on" else 0
             resp = await t.transact(0x10, SETS[key], [val])
-            after = await t.transact(0x00, GET_BY_KEY[key])
+            after = None if fast else await t.transact(0x00, GET_BY_KEY[key])
             print(json.dumps({"set": key, "value": bool(val),
                               "ack_payload": list(resp) if resp is not None else None,
                               "verified": (bool(after[0]) if after else None)}))
+            return
+        if args[:1] == ["--state"]:
+            info = await read_all(t, STATE_GETS)
+            print(json.dumps(info))
             return
         info = await read_all(t)
         if args[:1] == ["--battery"]:

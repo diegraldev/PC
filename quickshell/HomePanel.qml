@@ -182,17 +182,18 @@ DropPanel {
     }
 
     function budsApply(args) {
-        Quickshell.execDetached(["python3", budsScript].concat(args));
+        // --fast: SETs only (~1.8s incl. post-connect settle); the --state
+        // re-read below is the verification. UI updates optimistically at
+        // click sites so taps feel instant instead of laggy.
+        Quickshell.execDetached(["python3", budsScript].concat(args).concat(["--fast"]));
         budsRefreshT.restart();
     }
 
-    // 4.5s: a --set run (connect + SETs + verify GETs) takes ~3-4s; refreshing
-    // earlier raced it and showed stale state.
-    Timer { id: budsRefreshT; interval: 4500; onTriggered: budsReadProc.running = true }
+    Timer { id: budsRefreshT; interval: 2200; onTriggered: budsReadProc.running = true }
 
     Process {
         id: budsReadProc
-        command: ["python3", homeWin.budsScript, "--compact"]
+        command: ["python3", homeWin.budsScript, "--state"]
         stdout: SplitParser {
             onRead: line => {
                 try {
@@ -1028,7 +1029,7 @@ DropPanel {
                                 }
                                 MouseArea {
                                     id: modeM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                    onClicked: { if (!parent.active) homeWin.budsApply(["--set", "mode", modelData.k]); }
+                                    onClicked: { if (!parent.active) { homeWin.budMode = modelData.k; homeWin.budsApply(["--set", "mode", modelData.k]); } }
                                 }
                             }
                         }
@@ -1040,7 +1041,7 @@ DropPanel {
                 //  Adaptive ON applies but OFF does not; LDAC applies but drops
                 //  the LE link and needs manual reconnect -- all verified live,
                 //  so they stay out of the panel. See tozo-nc20.py --set.)
-                BudToggle { Layout.fillWidth: true; label: "Wear detect (auto pause/play)"; on: homeWin.budWear; setKey: "wear"; onToggledOnOff: (key, nowOn) => homeWin.budsApply(["--set", key, nowOn ? "on" : "off"]) }
+                BudToggle { Layout.fillWidth: true; label: "Wear detect (auto pause/play)"; on: homeWin.budWear; setKey: "wear"; onToggledOnOff: (key, nowOn) => { homeWin.budWear = nowOn; homeWin.budsApply(["--set", key, nowOn ? "on" : "off"]); } }
 
                 // EQ preset dropdown
                 RowLayout {
@@ -1079,7 +1080,7 @@ DropPanel {
                                 }
                                 MouseArea {
                                     anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                    onClicked: { homeWin.budEqOpen = false; homeWin.budsApply(["--set", "eq_preset", modelData.k]); }
+                                    onClicked: { homeWin.budEqOpen = false; homeWin.budEqKey = modelData.k; homeWin.budEqLabel = modelData.l; homeWin.budsApply(["--set", "eq_preset", modelData.k]); }
                                 }
                             }
                         }
