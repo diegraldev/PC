@@ -256,29 +256,30 @@ def main():
                         zone = None
                         top_fired = False
 
-                    # Zone is re-evaluated every frame until an edge zone
-                    # latches: entering an edge mid-touch (or the safety
-                    # lock expiring mid-touch) still activates the gesture.
-                    unlocked = ((now - last_kbd) >= KBD_SAFETY_SEC) and ((now - last_mouse) >= MOUSE_SAFETY_SEC)
-                    if zone is None or zone == "center":
+                    # Zone is decided ONCE, on the first frame of the touch,
+                    # and only if the safety locks are already clear at that
+                    # moment. Sliding into an edge mid-touch (e.g. moving
+                    # the cursor to the pad edge) must NEVER fire a gesture.
+                    if zone is None and touching:
+                        start_x = cur_x
+                        start_y = cur_y
+                        last_step_y = cur_y
+                        unlocked = ((now - last_kbd) >= KBD_SAFETY_SEC) and ((now - last_mouse) >= MOUSE_SAFETY_SEC)
                         if unlocked and cur_y <= 0.16:
                             zone = "top"
-                            start_x = cur_x
-                            start_y = cur_y
-                            last_step_y = cur_y
                             log(f"zone top x={cur_x:.2f} y={cur_y:.2f}")
                         elif unlocked and cur_x >= 0.89:
                             zone = "right"
-                            last_step_y = cur_y
                             log(f"zone right x={cur_x:.2f} y={cur_y:.2f}")
                         elif unlocked and cur_x <= 0.11:
                             zone = "left"
-                            last_step_y = cur_y
                             log(f"zone left x={cur_x:.2f} y={cur_y:.2f}")
                         else:
                             zone = "center"
 
-                    if zone == "right":
+                    if zone == "center":
+                        last_mouse = now
+                    elif zone == "right":
                         dy = last_step_y - cur_y
                         if abs(dy) >= 0.045:
                             if dy > 0:
