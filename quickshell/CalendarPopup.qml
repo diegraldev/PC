@@ -6,24 +6,21 @@ import Quickshell.Io
 DropPanel {
     id: calWin
 
-    panelWidth: 300
-    panelHeight: 320
+    panelWidth: 400
+    panelHeight: 300
     alignCenter: true
 
     property int viewYear: new Date().getFullYear()
     property int viewMonth: new Date().getMonth()
     property int navDir: 0
-    property int page: 0 // 0: Calendario, 1: Clima + Pomodoro
 
-    // Two-finger horizontal trackpad swipe switches pages (like MonitorPanel);
-    // month navigation stays on the chevrons.
-    onSwipeNext: page = Math.min(1, page + 1)
-    onSwipePrev: page = Math.max(0, page - 1)
+    // Two-finger horizontal trackpad swipe moves the month (like chevrons).
+    onSwipeNext: goMonth(1)
+    onSwipePrev: goMonth(-1)
     onOpenChanged: if (open) {
         const today = new Date();
         viewYear = today.getFullYear();
         viewMonth = today.getMonth();
-        page = 0;
         fetchWeather();
     }
 
@@ -70,17 +67,17 @@ DropPanel {
     property int wxMin: 0
 
     function wxLabel(code) {
-        if (code === 0) return "Despejado";
-        if (code === 1) return "Mayormente despejado";
-        if (code === 2) return "Parcialmente nublado";
-        if (code === 3) return "Nublado";
-        if (code === 45 || code === 48) return "Niebla";
-        if (code >= 51 && code <= 55) return "Llovizna";
-        if (code >= 80 && code <= 82) return "Chubascos";
-        if (code >= 61 && code <= 67) return "Lluvia";
-        if (code >= 71 && code <= 77) return "Nieve";
-        if (code >= 85 && code <= 86) return "Nieve";
-        if (code >= 95) return "Tormenta";
+        if (code === 0) return "Clear";
+        if (code === 1) return "Mostly clear";
+        if (code === 2) return "Partly cloudy";
+        if (code === 3) return "Cloudy";
+        if (code === 45 || code === 48) return "Fog";
+        if (code >= 51 && code <= 55) return "Drizzle";
+        if (code >= 80 && code <= 82) return "Rain showers";
+        if (code >= 61 && code <= 67) return "Rain";
+        if (code >= 71 && code <= 77) return "Snow";
+        if (code >= 85 && code <= 86) return "Snow showers";
+        if (code >= 95) return "Thunderstorm";
         return "—";
     }
 
@@ -94,6 +91,88 @@ DropPanel {
         if (code >= 95) return "⛈";
         if (code >= 51) return "🌧";
         return "☁";
+    }
+
+    function wxCategory(code) {
+        if (code === 0 || code === 1) return "clear";
+        if (code === 2) return "partly";
+        if (code >= 95) return "storm";
+        if ((code >= 71 && code <= 77) || (code >= 85 && code <= 86)) return "snow";
+        if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return "rain";
+        return "cloudy";
+    }
+
+    // Weather backdrop painted on the card: wash + motifs at low opacity.
+    function paintWx(canvas) {
+        var ctx = canvas.getContext("2d");
+        var w = canvas.width, h = canvas.height;
+        ctx.reset();
+        if (w <= 0 || h <= 0 || calWin.wxState !== "ready") return;
+        const cat = wxCategory(calWin.wxCode);
+
+        ctx.fillStyle = (cat === "clear" || cat === "partly") ? "rgba(250,180,80,0.10)"
+            : (cat === "rain" || cat === "storm") ? "rgba(80,130,220,0.12)"
+            : cat === "snow" ? "rgba(220,230,255,0.10)" : "rgba(170,180,200,0.10)";
+        ctx.fillRect(0, 0, w, h);
+
+        if (cat === "clear" || cat === "partly") {
+            const cx = w * 0.72, cy = h * 0.16;
+            const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, w * 0.55);
+            grad.addColorStop(0, "rgba(255,190,90,0.38)");
+            grad.addColorStop(1, "rgba(255,190,90,0)");
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, w, h);
+            ctx.beginPath();
+            ctx.arc(cx, cy, 11, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(255,205,110,0.55)";
+            ctx.fill();
+        }
+
+        if (cat === "partly" || cat === "cloudy" || cat === "rain" || cat === "storm") {
+            const blobs = [[0.30, 0.20, 20], [0.48, 0.24, 15], [0.62, 0.18, 13],
+                           [0.22, 0.34, 14], [0.45, 0.38, 11], [0.70, 0.30, 12]];
+            ctx.fillStyle = "rgba(205,215,230,0.20)";
+            for (let i = 0; i < blobs.length; i++) {
+                ctx.beginPath();
+                ctx.arc(blobs[i][0] * w, blobs[i][1] * h, blobs[i][2], 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        if (cat === "rain" || cat === "storm") {
+            ctx.strokeStyle = "rgba(160,200,255,0.35)";
+            ctx.lineWidth = 1.4;
+            for (let i = 0; i < 16; i++) {
+                const x = ((i * 37) % Math.max(1, w - 20)) + 4;
+                const y = (i * 53) % Math.max(1, h - 30);
+                ctx.beginPath();
+                ctx.moveTo(x, y);
+                ctx.lineTo(x - 5, y + 16);
+                ctx.stroke();
+            }
+        }
+
+        if (cat === "snow") {
+            ctx.fillStyle = "rgba(255,255,255,0.45)";
+            for (let i = 0; i < 26; i++) {
+                const x = ((i * 41) % Math.max(1, w - 6)) + 3;
+                const y = ((i * 67) % Math.max(1, h - 6)) + 3;
+                ctx.beginPath();
+                ctx.arc(x, y, 1.6, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        if (cat === "storm") {
+            ctx.strokeStyle = "rgba(255,240,170,0.65)";
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.moveTo(w * 0.68, h * 0.08);
+            ctx.lineTo(w * 0.60, h * 0.20);
+            ctx.lineTo(w * 0.66, h * 0.20);
+            ctx.lineTo(w * 0.56, h * 0.34);
+            ctx.stroke();
+        }
     }
 
     function fetchWeather() {
@@ -136,254 +215,156 @@ DropPanel {
         onTriggered: calWin.fetchWeather()
     }
 
-    // ---- Pomodoro (sigue corriendo con el panel cerrado; avisa al terminar) ----
-    readonly property int pomoTotal: 1500
-    property int pomoLeftSec: pomoTotal
-    property bool pomoRunning: false
-    property real pomoEndsAt: 0
-
-    function fmtPomo(sec) {
-        const m = Math.floor(sec / 60);
-        const s = sec % 60;
-        return m + ":" + String(s).padStart(2, "0");
-    }
-
-    function pomoToggle() {
-        if (pomoRunning) {
-            pomoRunning = false;
-        } else {
-            if (pomoLeftSec <= 0) pomoLeftSec = pomoTotal;
-            pomoEndsAt = Date.now() + pomoLeftSec * 1000;
-            pomoRunning = true;
-        }
-    }
-
-    Timer {
-        interval: 1000
-        running: calWin.pomoRunning
-        repeat: true
-        onTriggered: {
-            calWin.pomoLeftSec = Math.max(0, Math.round((calWin.pomoEndsAt - Date.now()) / 1000));
-            if (calWin.pomoLeftSec <= 0) {
-                calWin.pomoRunning = false;
-                Quickshell.execDetached(["bash", "-c",
-                    "pw-play /usr/share/sounds/freedesktop/stereo/message.oga >/dev/null 2>&1 & " +
-                    "notify-send -a Pomodoro 'Tiempo cumplido' 'Tómate una pausa' >/dev/null 2>&1 || true"]);
-            }
-        }
-    }
-
-    ColumnLayout {
+    RowLayout {
         anchors.fill: parent
-        spacing: 10
+        spacing: 12
 
-        Item {
+        ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            clip: true
+            spacing: 10
 
-            Row {
-                id: calPages
-                height: parent.height
-                x: -calWin.page * parent.width
-                Behavior on x { NumberAnimation { duration: Theme.durationSpatial; easing.type: Easing.Bezier; easing.bezierCurve: Theme.curveSpatial } }
+            RowLayout {
+                Layout.fillWidth: true
 
-                // === PAGE 0: CALENDAR ===
-                ColumnLayout {
-                    width: calPages.parent.width
-                    height: calPages.parent.height
-                    spacing: 10
-
-                    RowLayout {
-                        Layout.fillWidth: true
-
-                        Rectangle {
-                            implicitWidth: 26; implicitHeight: 26; radius: 8
-                            color: prevM.containsMouse ? Theme.surfaceHover : Theme.surfaceTranslucent
-                            Text { anchors.centerIn: parent; text: "‹"; color: Theme.text; font.pixelSize: 16; font.family: Theme.fontFamily }
-                            MouseArea {
-                                id: prevM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                onClicked: calWin.goMonth(-1)
-                            }
-                        }
-
-                        Text {
-                            Layout.fillWidth: true
-                            horizontalAlignment: Text.AlignHCenter
-                            text: calWin.monthNames[calWin.viewMonth] + " " + calWin.viewYear
-                            font.family: Theme.fontFamily; font.pixelSize: 13; font.bold: true; color: Theme.text
-                        }
-
-                        Rectangle {
-                            implicitWidth: 26; implicitHeight: 26; radius: 8
-                            color: nextM.containsMouse ? Theme.surfaceHover : Theme.surfaceTranslucent
-                            Text { anchors.centerIn: parent; text: "›"; color: Theme.text; font.pixelSize: 16; font.family: Theme.fontFamily }
-                            MouseArea {
-                                id: nextM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                onClicked: calWin.goMonth(1)
-                            }
-                        }
-                    }
-
-                    Item {
-                        id: calBody
-                        Layout.fillWidth: true; Layout.fillHeight: true
-
-                        ColumnLayout {
-                            anchors.fill: parent
-                            spacing: 10
-
-                            GridLayout {
-                                Layout.fillWidth: true; columns: 7; columnSpacing: 4
-                                Repeater {
-                                    model: calWin.dayNames
-                                    delegate: Text {
-                                        required property string modelData
-                                        Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter
-                                        text: modelData; font.family: Theme.fontFamily; font.pixelSize: 11; font.bold: true; color: Theme.textMuted
-                                    }
-                                }
-                            }
-
-                            GridLayout {
-                                Layout.fillWidth: true; Layout.fillHeight: true; columns: 7; rowSpacing: 4; columnSpacing: 4
-                                Repeater {
-                                    model: calWin.buildDays(calWin.viewYear, calWin.viewMonth)
-                                    delegate: Rectangle {
-                                        required property var modelData
-                                        Layout.fillWidth: true; implicitHeight: 28; radius: 8
-                                        color: modelData.isToday ? Theme.accent : "transparent"
-                                        Text {
-                                            anchors.centerIn: parent; text: modelData.day
-                                            font.family: Theme.fontFamily; font.pixelSize: 12; font.bold: modelData.isToday
-                                            color: modelData.isToday ? Theme.bg : Theme.text
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                Rectangle {
+                    implicitWidth: 26; implicitHeight: 26; radius: 8
+                    color: prevM.containsMouse ? Theme.surfaceHover : Theme.surfaceTranslucent
+                    Text { anchors.centerIn: parent; text: "‹"; color: Theme.text; font.pixelSize: 16; font.family: Theme.fontFamily }
+                    MouseArea {
+                        id: prevM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        onClicked: calWin.goMonth(-1)
                     }
                 }
 
-                // === PAGE 1: CLIMA + POMODORO + HOY ===
+                Text {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    text: calWin.monthNames[calWin.viewMonth] + " " + calWin.viewYear
+                    font.family: Theme.fontFamily; font.pixelSize: 13; font.bold: true; color: Theme.text
+                }
+
+                Rectangle {
+                    implicitWidth: 26; implicitHeight: 26; radius: 8
+                    color: nextM.containsMouse ? Theme.surfaceHover : Theme.surfaceTranslucent
+                    Text { anchors.centerIn: parent; text: "›"; color: Theme.text; font.pixelSize: 16; font.family: Theme.fontFamily }
+                    MouseArea {
+                        id: nextM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        onClicked: calWin.goMonth(1)
+                    }
+                }
+            }
+
+            Item {
+                id: calBody
+                Layout.fillWidth: true; Layout.fillHeight: true
+
                 ColumnLayout {
-                    width: calPages.parent.width
-                    height: calPages.parent.height
+                    anchors.fill: parent
                     spacing: 10
 
-                    Text { text: "CLIMA · GUAYAQUIL"; font.family: Theme.fontFamily; font.pixelSize: 11; font.bold: true; color: Theme.accent }
-
-                    Rectangle {
-                        Layout.fillWidth: true
-                        implicitHeight: wxCol.implicitHeight + 20
-                        radius: 14; color: Theme.surfaceTranslucent
-
-                        ColumnLayout {
-                            id: wxCol
-                            anchors.fill: parent; anchors.margins: 10; spacing: 2
-
-                            RowLayout {
-                                Layout.fillWidth: true; spacing: 10
-                                Text {
-                                    text: calWin.wxState === "ready" ? (Math.round(calWin.wxTemp) + "°") : "—"
-                                    font.family: Theme.fontFamily; font.pixelSize: 32; font.bold: true; color: Theme.text
-                                }
-                                Text {
-                                    visible: calWin.wxState === "ready"
-                                    text: calWin.wxGlyph(calWin.wxCode)
-                                    font.pixelSize: 24; color: Theme.accent2
-                                }
-                                ColumnLayout {
-                                    spacing: 0
-                                    Text {
-                                        text: calWin.wxState === "loading" ? "Cargando…" : (calWin.wxState === "ready" ? calWin.wxLabel(calWin.wxCode) : "Sin conexión")
-                                        font.family: Theme.fontFamily; font.pixelSize: 13; font.bold: true; color: Theme.text
-                                    }
-                                    Text {
-                                        visible: calWin.wxState === "ready"
-                                        text: calWin.wxMin + "° / " + calWin.wxMax + "° · Humedad " + calWin.wxHum + "% · Viento " + calWin.wxWind + " km/h"
-                                        font.family: Theme.fontFamily; font.pixelSize: 10; color: Theme.textMuted
-                                    }
-                                }
+                    GridLayout {
+                        Layout.fillWidth: true; columns: 7; columnSpacing: 4
+                        Repeater {
+                            model: calWin.dayNames
+                            delegate: Text {
+                                required property string modelData
+                                Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter
+                                text: modelData; font.family: Theme.fontFamily; font.pixelSize: 11; font.bold: true; color: Theme.textMuted
                             }
                         }
                     }
 
-                    Rectangle {
-                        Layout.fillWidth: true
-                        implicitHeight: pomoCol.implicitHeight + 20
-                        radius: 14; color: Theme.surfaceTranslucent
-
-                        ColumnLayout {
-                            id: pomoCol
-                            anchors.fill: parent; anchors.margins: 10; spacing: 4
-
-                            RowLayout {
-                                Layout.fillWidth: true; spacing: 8
-                                ColumnLayout {
-                                    spacing: 0
-                                    Text { text: "POMODORO · 25 MIN"; font.family: Theme.fontFamily; font.pixelSize: 9; font.bold: true; color: Theme.textMuted }
-                                    Text { text: calWin.fmtPomo(calWin.pomoLeftSec); font.family: "Geist Mono"; font.pixelSize: 18; font.bold: true; color: calWin.pomoRunning ? Theme.accent : Theme.text }
-                                }
-                                Item { Layout.fillWidth: true }
-                                Rectangle {
-                                    implicitWidth: 64; implicitHeight: 24; radius: 8
-                                    color: pomoBtnM.containsMouse ? Theme.surfaceHover : Theme.surfaceTranslucent
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: calWin.pomoRunning ? "PAUSA" : "INICIAR"
-                                        font.family: Theme.fontFamily; font.pixelSize: 10; font.bold: true; color: Theme.accent
-                                    }
-                                    MouseArea {
-                                        id: pomoBtnM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                        onClicked: calWin.pomoToggle()
-                                    }
-                                }
-                                Rectangle {
-                                    implicitWidth: 24; implicitHeight: 24; radius: 8
-                                    color: pomoResetM.containsMouse ? Theme.surfaceHover : Theme.surfaceTranslucent
-                                    Text { anchors.centerIn: parent; text: "↺"; font.family: Theme.fontFamily; font.pixelSize: 12; color: Theme.textMuted }
-                                    MouseArea {
-                                        id: pomoResetM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                        onClicked: { calWin.pomoRunning = false; calWin.pomoLeftSec = calWin.pomoTotal; }
-                                    }
-                                }
-                            }
-
-                            Rectangle {
-                                Layout.fillWidth: true; height: 5; radius: 3; color: Theme.bgTranslucent
-                                Rectangle {
-                                    height: parent.height; radius: 3
-                                    width: parent.width * Math.min(1, Math.max(0, 1 - calWin.pomoLeftSec / calWin.pomoTotal))
-                                    color: calWin.pomoRunning ? Theme.accent : Theme.accent2
-                                    Behavior on width { NumberAnimation { duration: 300 } }
+                    GridLayout {
+                        Layout.fillWidth: true; Layout.fillHeight: true; columns: 7; rowSpacing: 4; columnSpacing: 4
+                        Repeater {
+                            model: calWin.buildDays(calWin.viewYear, calWin.viewMonth)
+                            delegate: Rectangle {
+                                required property var modelData
+                                Layout.fillWidth: true; implicitHeight: 28; radius: 8
+                                color: modelData.isToday ? Theme.accent : "transparent"
+                                Text {
+                                    anchors.centerIn: parent; text: modelData.day
+                                    font.family: Theme.fontFamily; font.pixelSize: 12; font.bold: modelData.isToday
+                                    color: modelData.isToday ? Theme.bg : Theme.text
                                 }
                             }
                         }
                     }
-
-                    Item { Layout.fillHeight: true }
                 }
             }
         }
 
-        RowLayout {
-            Layout.alignment: Qt.AlignHCenter
-            spacing: 8
+        // Vertical weather card (right), condition backdrop painted behind text.
+        Rectangle {
+            Layout.preferredWidth: 118
+            Layout.fillHeight: true
+            radius: 14
+            color: Theme.surfaceTranslucent
+            clip: true
 
-            Repeater {
-                model: 2
-                delegate: Rectangle {
-                    required property int index
-                    readonly property bool active: calWin.page === index
-                    implicitWidth: active ? 22 : 7; implicitHeight: 7; radius: 4
-                    color: active ? Theme.accent : Qt.rgba(Theme.textMuted.r, Theme.textMuted.g, Theme.textMuted.b, 0.45)
-                    Behavior on implicitWidth { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                    Behavior on color { ColorAnimation { duration: 180 } }
-                    MouseArea {
-                        anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor
-                        onClicked: calWin.page = index
-                    }
+            Canvas {
+                id: wxBg
+                anchors.fill: parent
+                antialiasing: true
+                onPaint: calWin.paintWx(wxBg)
+                Connections {
+                    target: calWin
+                    function onWxCodeChanged() { wxBg.requestPaint(); }
+                    function onWxStateChanged() { wxBg.requestPaint(); }
+                }
+            }
+
+            ColumnLayout {
+                anchors.fill: parent; anchors.margins: 10; spacing: 3
+
+                Text { text: "WEATHER"; font.family: Theme.fontFamily; font.pixelSize: 9; font.bold: true; color: Theme.textMuted; Layout.alignment: Qt.AlignHCenter }
+                Text { text: "GUAYAQUIL"; font.family: Theme.fontFamily; font.pixelSize: 9; font.bold: true; color: Theme.textMuted; Layout.alignment: Qt.AlignHCenter }
+
+                Text {
+                    visible: calWin.wxState === "ready"
+                    text: calWin.wxGlyph(calWin.wxCode)
+                    font.pixelSize: 26; color: Theme.accent2
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.topMargin: 6
+                }
+
+                Text {
+                    text: calWin.wxState === "ready" ? (Math.round(calWin.wxTemp) + "°") : "—"
+                    font.family: "Geist Mono"; font.pixelSize: 28; font.bold: true; color: Theme.text
+                    Layout.alignment: Qt.AlignHCenter
+                }
+
+                Text {
+                    text: calWin.wxState === "loading" ? "Loading…" : (calWin.wxState === "ready" ? calWin.wxLabel(calWin.wxCode) : "No connection")
+                    font.family: Theme.fontFamily; font.pixelSize: 11; font.bold: true; color: Theme.text
+                    Layout.alignment: Qt.AlignHCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                }
+
+                Text {
+                    visible: calWin.wxState === "ready"
+                    text: calWin.wxMin + "° / " + calWin.wxMax + "°"
+                    font.family: "Geist Mono"; font.pixelSize: 11; color: Theme.textMuted
+                    Layout.alignment: Qt.AlignHCenter
+                }
+
+                Item { Layout.fillHeight: true }
+
+                Text {
+                    visible: calWin.wxState === "ready"
+                    text: "Humidity " + calWin.wxHum + "%"
+                    font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.textMuted
+                    Layout.alignment: Qt.AlignHCenter
+                }
+                Text {
+                    visible: calWin.wxState === "ready"
+                    text: "Wind " + calWin.wxWind + " km/h"
+                    font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.textMuted
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.bottomMargin: 4
                 }
             }
         }

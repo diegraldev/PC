@@ -59,11 +59,22 @@ def find_devices():
             pass
         os.close(fd)
 
+    def dev_name(real):
+        try:
+            ev = os.path.basename(real)
+            with open(f"/sys/class/input/{ev}/device/name") as f:
+                return f.read().strip()
+        except OSError:
+            return ""
+
+    def is_touchpad_node(real):
+        return any(x in dev_name(real) for x in ("Touchpad", "ETPS", "SynPS", "ELAN", "FocalTech", "MSFT"))
+
     # 2. Keyboards (3.0s safety lock)
     seen_real = {tp_real}
     for p in sorted(glob.glob("/dev/input/by-path/*event-kbd")):
         real = os.path.realpath(p)
-        if real in seen_real:
+        if real in seen_real or is_touchpad_node(real):
             continue
         seen_real.add(real)
         try:
@@ -74,7 +85,7 @@ def find_devices():
     # 3. External mice (1.5s safety lock)
     for p in sorted(glob.glob("/dev/input/by-path/*event-mouse")):
         real = os.path.realpath(p)
-        if real in seen_real:
+        if real in seen_real or is_touchpad_node(real):
             continue
         seen_real.add(real)
         try:
@@ -253,7 +264,6 @@ def main():
                         start_x = cur_x
                         start_y = cur_y
                         last_step_y = cur_y
-                        zone = None
                         top_fired = False
 
                     # Zone is decided ONCE, on the first frame of the touch,
@@ -268,14 +278,15 @@ def main():
                         if unlocked and cur_y <= 0.16:
                             zone = "top"
                             log(f"zone top x={cur_x:.2f} y={cur_y:.2f}")
-                        elif unlocked and cur_x >= 0.89:
+                        elif unlocked and cur_x >= 0.87:
                             zone = "right"
                             log(f"zone right x={cur_x:.2f} y={cur_y:.2f}")
-                        elif unlocked and cur_x <= 0.11:
+                        elif unlocked and cur_x <= 0.13:
                             zone = "left"
                             log(f"zone left x={cur_x:.2f} y={cur_y:.2f}")
                         else:
                             zone = "center"
+                            log(f"zone center x={cur_x:.2f} y={cur_y:.2f} (edge needs unlocked start)")
 
                     if zone == "center":
                         last_mouse = now
