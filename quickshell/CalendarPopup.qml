@@ -84,10 +84,10 @@ DropPanel {
     // Animated weather backdrop (full-card scene, painted by condition)
     property int wxAnim: 0
 
-    readonly property var wxSpeeds: [22, 14, 28, 10]
-    readonly property var wxPhases: [0.0, 0.38, 0.71, 0.18]
-    readonly property var wxScales: [1.0, 0.72, 0.85, 0.6]
-    readonly property var wxYFracs: [0.12, 0.40, 0.64, 0.86]
+    readonly property var wxSpeeds: [16, 16, 16, 12, 15, 15]
+    readonly property var wxPhases: [0.0, 0.333, 0.666, 0.5, 0.1, 0.62]
+    readonly property var wxScales: [0.95, 0.72, 0.85, 0.78, 0.66, 0.80]
+    readonly property var wxYFracs: [0.12, 0.38, 0.62, 0.50, 0.0, 0.0]
 
     function wxSlug() {
         const c = wxCategory(wxCode);
@@ -111,21 +111,28 @@ DropPanel {
     // i2 drops from the top with sway, i3 faster L->R. Phases/speeds are
     // deliberately unrelated so the copies never move in formation.
     function wxTrajX(i, pw) {
-        const span = pw + 180;
+        const span = pw + 130;
         const tt = wxAnim / 1000;
-        if (i === 1) return pw - (((wxPhases[i] * span + tt * 13) % span) - 90);
-        if (i === 2) return pw * 0.30 + Math.sin(tt * 0.9 + i * 1.7) * 26;
-        return ((wxPhases[i] * span + tt * (i === 0 ? 22 : 17)) % span) - 90;
+        if (i === 3) return pw - (((wxPhases[i] * span + tt * 12) % span) - 90);
+        if (i === 4) return pw * 0.30 + Math.sin(tt * 0.9 + 3.4) * 20;
+        if (i === 5) return pw * 0.68 + Math.sin(tt * 0.7 + 1.0) * 20;
+        return ((wxPhases[i] * span + tt * 16) % span) - 90;
     }
 
     function wxTrajY(i, ph, hh) {
         const tt = wxAnim / 1000;
-        if (i === 2) {
-            const span = ph + 180;
-            return ((wxPhases[i] * span + tt * 16) % span) - 90;
+        if (i === 4) {
+            const span = ph + 130;
+            return ((wxPhases[i] * span + tt * 15) % span) - 90;
         }
-        if (i === 1) return ph * 0.42 - hh / 2 + Math.sin(tt * 1.3 + 2.0) * 14;
-        return ph * wxYFracs[i] - hh / 2 + Math.sin(tt * 0.8 + i * 1.3) * 7;
+        if (i === 5) {
+            const span = ph + 130;
+            const inner = ((wxPhases[i] * span + tt * 15) % span) - 90;
+            return ph - inner;
+        }
+        if (i === 3) return ph * 0.50 - hh / 2 + Math.sin(tt * 1.3 + 2.0) * 14;
+        const bob = i === 0 ? Math.sin(tt * 0.8) * 7 : i === 1 ? Math.sin(tt * 0.7 + 1.3) * 9 : Math.sin(tt * 0.9 + 2.6) * 7;
+        return ph * wxYFracs[i] - hh / 2 + bob;
     }
 
     function wxCategory(code) {
@@ -267,14 +274,14 @@ DropPanel {
             clip: true
 
             Repeater {
-                model: 4
+                model: 6
                 delegate: AnimatedImage {
                     required property int index
-                    width: 86 * calWin.wxScales[index]
+                    width: 104 * calWin.wxScales[index]
                     height: width
                     fillMode: Image.PreserveAspectFit
                     smooth: true
-                    opacity: 0.5
+                    opacity: 0.55
                     playing: calWin.open
                     loops: Animation.Infinite
                     source: "file://" + Quickshell.env("HOME") + "/.config/quickshell/assets/weather-icons/themed/" + calWin.wxSlug() + ".gif"
