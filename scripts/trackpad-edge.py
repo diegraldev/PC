@@ -126,6 +126,9 @@ def main():
     slot_touch = {}
     cur_x = 0.5
     cur_y = 0.5
+    pos_valid_x = False
+    pos_valid_y = False
+    slot_up_since = None  # when slot0 tracking last went to "up" mid-touch
     start_x = 0.5
     start_y = 0.5
     last_step_y = 0.5
@@ -135,7 +138,7 @@ def main():
     touch_start_time = 0.0
 
     def handle_touch_up(now):
-        nonlocal touching, zone, last_top_tap
+        nonlocal touching, zone, last_top_tap, pos_valid_x, pos_valid_y, slot_up_since
         if not touching:
             return
         if zone == "top" and not top_fired:
@@ -149,6 +152,23 @@ def main():
                     last_top_tap = now
         touching = False
         zone = None
+        pos_valid_x = False
+        pos_valid_y = False
+        slot_up_since = None
+
+    def begin_touch(now):
+        nonlocal touching, touch_start_time, start_x, start_y, last_step_y
+        nonlocal top_fired, zone, pos_valid_x, pos_valid_y, slot_up_since
+        touching = True
+        touch_start_time = now
+        start_x = cur_x
+        start_y = cur_y
+        last_step_y = cur_y
+        top_fired = False
+        zone = None
+        pos_valid_x = False
+        pos_valid_y = False
+        slot_up_since = None
 
     def close_all():
         for fd in [tp_fd] + list(kbd_fds) + list(mouse_fds):
@@ -223,38 +243,53 @@ def main():
                         # Track every slot independently: a 2nd finger changes
                         # the current slot, and slot-0's lift must still register
                         # (otherwise `touching` wedges True forever).
+                        was_touch = slot_touch.get(slot, False)
                         slot_touch[slot] = val >= 0
                         if slot == 0:
-                            if val >= 0 and not touching:
-                                touching = True
-                                touch_start_time = now
-                                start_x = cur_x
-                                start_y = cur_y
-                                last_step_y = cur_y
-                                top_fired = False
-                                zone = None
-                            elif val < 0 and touching and not btn_touch:
-                                handle_touch_up(now)
+                            if val >= 0:
+                                slot_up_since = None
+                                if not touching:
+                                    begin_touch(now)
+                            else:
+                                if touching and was_touch and slot_up_since is None:
+                                    slot_up_since = now
+                                if touching and not btn_touch:
+                                    handle_touch_up(now)
                     elif slot == 0:
                         if code in (ABS_MT_POSITION_X, ABS_X):
                             cur_x = (val - xmin) / xr
+                            pos_valid_x = True
                         elif code in (ABS_MT_POSITION_Y, ABS_Y):
                             cur_y = (val - ymin) / yr
+                            pos_valid_y = True
 
                 elif etype == EV_KEY and code == BTN_TOUCH:
                     btn_touch = (val == 1)
                     if val == 1 and not touching:
-                        touching = True
-                        touch_start_time = now
-                        start_x = cur_x
-                        start_y = cur_y
-                        last_step_y = cur_y
-                        top_fired = False
-                        zone = None
+                        begin_touch(now)
                     elif val == 0 and touching and not slot_touch.get(0, False):
                         handle_touch_up(now)
 
-                elif etype == EV_SYN and touching:
+                elif etype == EV_SYN:
+                    if code == 4:  # SYN_DROPPED: events were lost, resync state
+                        log("SYN_DROPPED: force touch-up resync")
+                        handle_touch_up(now)
+                        slot_touch.clear()
+                        btn_touch = False
+                        continue
+                    if not touching:
+                        continue
+                    # Reconcile missed lift events. A wedged `touching=True`
+                    # (both up-signals lost/stuck) previously froze the zone
+                    # decision forever and self-refreshed the mouse lock.
+                    if not slot_touch.get(0, False) and not btn_touch:
+                        log("force touch-up (reconcile: slot0 up + BTN released)")
+                        handle_touch_up(now)
+                        continue
+                    if slot_up_since is not None and now - slot_up_since > 1.5:
+                        log("force touch-up (watchdog: slot0 up >1.5s, BTN_TOUCH stuck)")
+                        handle_touch_up(now)
+                        continue
                     if now - touch_start_time > 20.0:
                         # Long slide: re-anchor instead of killing the touch
                         # (the old 8s watchdog reset left the finger dead
@@ -270,7 +305,7 @@ def main():
                     # and only if the safety locks are already clear at that
                     # moment. Sliding into an edge mid-touch (e.g. moving
                     # the cursor to the pad edge) must NEVER fire a gesture.
-                    if zone is None and touching:
+                    if zone is None and touching and pos_valid_x and pos_valid_y:
                         start_x = cur_x
                         start_y = cur_y
                         last_step_y = cur_y
