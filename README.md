@@ -23,17 +23,20 @@ Personal Linux workstation configuration running **CachyOS (`x86-64-v4`)** on an
 
 ## Custom Quickshell Architecture (`quickshell/`)
 
-- **`Bar.qml`** — Floating frosted-glass top bar with Niri workspace dots, active app icon, collapsible System Tray (with native right-click menus), 2-line stacked clock, music-only ghost Media Viewer with live `cava` audio visualizer behind the thumbnail/title, compact RAM-chip monitor icon, Theme/RGB button, compact horizontal battery icon, and Home gear button.
+- **`Bar.qml`** — Floating frosted-glass top bar with Niri workspace dots, active app icon, collapsible System Tray (with native right-click menus), 2-line stacked clock, music-only ghost Media Viewer with live `cava` audio visualizer behind the thumbnail/title, compact RAM-chip monitor icon, Theme/RGB button, compact horizontal battery icon, and Home gear button. The visualizer is scoped to the music player's own audio stream by `cava-music.py` (not the whole-system monitor).
 - **`DropPanel.qml`** — Seamless curved dropdown wrapper connected flush to the bar with native Niri GPU glass blur, scale-from-origin animations, horizontal two-finger trackpad section swiping, and 550ms mouse-leave auto-close.
-- **`HomePanel.qml`** — Toggled with a pure **`Super`** tap (`super-tap.py`): rounded wallpaper hero card with user/shell + power icons, Volume slider with expandable Output/Input/Per-App mixer, Brightness slider with conditional multi-monitor support, and expandable toggles for **Bluetooth**, **Tailscale VPN**, and **Network**.
+- **`HomePanel.qml`** — Toggled with a pure **`Super`** tap (`super-tap.py`): rounded wallpaper hero card with user/shell + power icons, Volume slider with expandable Output/Input/Per-App mixer, Brightness slider with conditional multi-monitor support, and expandable toggles for **Bluetooth**, **Tailscale VPN**, **Network**, **RGB**, **LocalSend**, and **Headphones** (TOZO NC20 controls, see below).
 - **`MonitorPanel.qml`** — Circular CPU & GPU arc gauges with live temperatures, RAM/VRAM bars, NVMe disk bar + temp, smooth dual CPU/GPU history chart, and a 2nd-page **Task Manager** with process kill (`✕`).
 - **`ThemeRgbPanel.qml`** — Dark-only curated presets (*Amethyst*, *Midnight*, *Glass*, *Tokyo*, *Mocha*), animated wallpaper picker, RGB sync toggle, interactive hue picker, exact hardware RGB modes (*Off*, *Static*, *Breath*, *Cycle*), and smooth sliders.
 - **`MediaPanel.qml`** — Music-only MPRIS dropdown (Spotifast / ZapFast / Spotify — ignores browser videos) with album art, progress bar, and playback controls.
+- **`BatteryPanel.qml`** — Laptop battery hero (level, rate, health), MSI-EC performance/fan/charge-limit controls, and a **TOZO NC20 exact-battery card** (real % per bud from the vendor protocol, not the coarse headset indicator).
+- **`AiPanel.qml`** — AI usage/limits panel (concentric rings: session/5h inside, weekly/monthly outside, white pace tick), cost+tokens chart, per-provider breakdown; data from T3/provider caches via `ai-usage.py`.
+- **`CalendarPopup.qml`** — One-section calendar (two-finger horizontal swipe or chevrons change month) with a vertical animated weather card on the right (real animated icons per condition, themed, low opacity behind text).
 - **`ColorPicker.qml`** — Full-screen darkened overlay with a crisp circular `11×11` pixel-grid magnifying loupe, live `#HEX` preview, clipboard copy, and audio chime.
 - **`Launcher.qml`** — Centered app launcher with fuzzy search and inline calculator (`=2+2`).
 - **`Clipboard.qml`** — Cursor-anchored `cliphist` history with real image thumbnail previews.
 - **`Notifications.qml` & `Osd.qml`** — Connected top-right notification stack and floating bottom-center OSD (Volume, Brightness, and live D-Bus Bluetooth connect/disconnect).
-- **`theme-ctl.sh`** — Single source of truth that updates Quickshell, `hyprlock`, `ghostty` (live `SIGUSR2` reload), `btop`, `fastfetch`, `starship`, and keyboard/mouse RGB simultaneously.
+- **`theme-ctl.sh`** — Single source of truth that updates Quickshell, `hyprlock`, `ghostty` (live `SIGUSR2` reload), `btop` (`SIGUSR2`), `fastfetch`, `starship`, keyboard/mouse RGB, and syncs the theme to T3 Code, ZapFast, and Ardia simultaneously.
 
 ---
 
@@ -55,6 +58,19 @@ Personal Linux workstation configuration running **CachyOS (`x86-64-v4`)** on an
 
 ---
 
+## TOZO NC20 Headphones (`tozo-nc20.py`)
+
+Real control of the buds over BLE GATT vendor protocol — no phone app needed.
+
+- **Transport:** characteristic `B611` (write, no response) / `B612` (notify). Frame: `[group, cmd, len, payload..., checksum = sum(payload) & 0xFF]`. GET group `0x00`, SET group `0x10`. Unsupported commands answer payload `[0xFF]`.
+- **Hard-won lessons:** the signal match (`AddMatch`) and `StartNotify` must live on the **same D-Bus connection** (otherwise notifications are silently dropped — this hid the protocol for days); match responses **by command id** (buds push spontaneous full-state dumps); wait **~1.2s after connecting** before trusting mode bits (firmware settles after its boot dump).
+- **Usage:** `tozo-nc20.py` (full JSON map), `--battery` (fast, battery panel), `--state` (subset for Home), `--set mode normal|anc|transparency|wind|leisure`, `--set gaming|wear|ldac|adaptive on|off`, `--set eq_preset <name>`, `--fast` (skip verify re-reads). Uses the vendored pure-Python `dbus_fast` in `_vendor/` so system `python3` works.
+- **Verified live on this unit** (apply → re-read from buds → restore): listening modes (Off/ANC/Transparency/Wind/Leisure, with matching derived `anc_mode` 0–4), wear detection, EQ presets (Senior EQ: 10 bands, freq/gain/Q), LDAC (applies but drops the LE link each flip — manual reconnect needed).
+- **Quirks:** Gaming (low-latency) only applies with **both buds out of the case** (~2s delayed) and never in single-bud mode. Adaptive ANC applies erratically (can take >8s) — kept out of the panel. There is **no tone/beep command** in the protocol: GATT changes are silent (the audible prompt only comes from touch gestures). Case (CB group) commands answer `FF` — no smart-case data from the buds. Exact battery is per-bud (payload `[L, R]`; `0` = bud absent) and drifts ±1% across reconnects.
+- **Home panel:** the Headphones drawer shows mode segmented pills, Gaming + Wear toggles, EQ preset dropdown, and read-only touch gestures. Battery % lives only in `BatteryPanel.qml`.
+
+---
+
 ## Repository Layout
 
 ```text
@@ -66,6 +82,6 @@ PC/
 ├── btop/           # btop configuration
 ├── fastfetch/      # Fastfetch CachyOS ASCII config
 ├── starship.toml   # Theme-synced Starship prompt
-├── scripts/        # Screenshot, Color Picker, OCR, Super-tap, Hex PTT, Ardia updater
+├── scripts/        # Screenshot, Color Picker, OCR, Super-tap, Hex PTT, Ardia updater, trackpad-edge (edge gestures)
 └── systemd-user/   # User services (quickshell, awww, cliphist, super-tap, hex-ptt, rgb)
 ```
