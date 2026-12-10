@@ -142,7 +142,8 @@ def main():
         nonlocal touching, zone, last_top_tap, pos_valid_x, pos_valid_y, slot_up_since, btn_up_since
         if not touching:
             return
-        if zone == "top" and not top_fired:
+        unlocked_up = ((now - last_kbd) >= KBD_SAFETY_SEC) and ((now - last_mouse) >= MOUSE_SAFETY_SEC)
+        if zone == "top" and not top_fired and unlocked_up:
             dx = abs(cur_x - start_x)
             dy = abs(cur_y - start_y)
             if dx < 0.08 and dy < 0.08 and (now - touch_start_time) < 0.35:
@@ -314,31 +315,30 @@ def main():
                         last_step_y = cur_y
                         top_fired = False
 
-                    # Zone is decided ONCE, on the first frame of the touch,
-                    # and only if the safety locks are already clear at that
-                    # moment. Sliding into an edge mid-touch (e.g. moving
-                    # the cursor to the pad edge) must NEVER fire a gesture.
+                    # Zone is decided ONCE from the touch START position.
+                    # Sliding into an edge mid-touch (moving the cursor to the
+                    # pad edge) therefore never fires. The safety locks gate
+                    # EXECUTION (below), not the decision: a touch that starts
+                    # at an edge while locked still gestures once the lock
+                    # expires mid-slide, instead of being dead for that touch.
+                    unlocked = ((now - last_kbd) >= KBD_SAFETY_SEC) and ((now - last_mouse) >= MOUSE_SAFETY_SEC)
                     if zone is None and touching and pos_valid_x and pos_valid_y:
                         start_x = cur_x
                         start_y = cur_y
                         last_step_y = cur_y
-                        unlocked = ((now - last_kbd) >= KBD_SAFETY_SEC) and ((now - last_mouse) >= MOUSE_SAFETY_SEC)
-                        if unlocked and cur_y <= 0.16:
+                        if cur_y <= 0.16:
                             zone = "top"
-                            log(f"zone top x={cur_x:.2f} y={cur_y:.2f}")
-                        elif unlocked and cur_x >= 0.87:
+                        elif cur_x >= 0.87:
                             zone = "right"
-                            log(f"zone right x={cur_x:.2f} y={cur_y:.2f}")
-                        elif unlocked and cur_x <= 0.13:
+                        elif cur_x <= 0.13:
                             zone = "left"
-                            log(f"zone left x={cur_x:.2f} y={cur_y:.2f}")
                         else:
                             zone = "center"
-                            log(f"zone center x={cur_x:.2f} y={cur_y:.2f} (edge needs unlocked start)")
+                        log(f"zone {zone} x={cur_x:.2f} y={cur_y:.2f} kbd_age={now-last_kbd:.2f} mouse_age={now-last_mouse:.2f}")
 
                     if zone == "center":
                         last_mouse = now
-                    elif zone == "right":
+                    elif zone == "right" and unlocked:
                         dy = last_step_y - cur_y
                         if abs(dy) >= 0.045:
                             if dy > 0:
@@ -346,7 +346,7 @@ def main():
                             else:
                                 run_bg(["bash", "-c", "wpctl set-volume @DEFAULT_AUDIO_SINK@ 3%- -l 1.0 && qs ipc call shell osdVolume"])
                             last_step_y = cur_y
-                    elif zone == "left":
+                    elif zone == "left" and unlocked:
                         dy = last_step_y - cur_y
                         if abs(dy) >= 0.045:
                             if dy > 0:
@@ -354,7 +354,7 @@ def main():
                             else:
                                 run_bg(["bash", "-c", "brightnessctl -d intel_backlight set 4%- && qs ipc call shell osdBrightness"])
                             last_step_y = cur_y
-                    elif zone == "top" and not top_fired:
+                    elif zone == "top" and not top_fired and unlocked:
                         dx = cur_x - start_x
                         if dx >= 0.09:
                             run_bg(["bash", "-c", "playerctl next && qs ipc call shell mediaAction next"])
