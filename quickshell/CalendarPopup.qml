@@ -11,6 +11,33 @@ DropPanel {
 
     property int viewYear: new Date().getFullYear()
     property int viewMonth: new Date().getMonth()
+    property int navDir: 0
+
+    // Two-finger horizontal trackpad swipe (DropPanel WheelHandler) and
+    // chevron buttons share these; swipe left = next month, right = previous.
+    onSwipeNext: goMonth(1)
+    onSwipePrev: goMonth(-1)
+    onOpenChanged: if (open) {
+        const today = new Date();
+        viewYear = today.getFullYear();
+        viewMonth = today.getMonth();
+    }
+
+    function goMonth(dir) {
+        navDir = dir;
+        if (dir > 0) {
+            if (viewMonth === 11) { viewMonth = 0; viewYear++; } else viewMonth++;
+        } else {
+            if (viewMonth === 0) { viewMonth = 11; viewYear--; } else viewMonth--;
+        }
+        calAnim.restart();
+    }
+
+    ParallelAnimation {
+        id: calAnim
+        NumberAnimation { target: calBody; property: "x"; from: calWin.navDir * 22; to: 0; duration: Theme.durationSpatialFast; easing.type: Easing.Bezier; easing.bezierCurve: Theme.curveSpatial }
+        NumberAnimation { target: calBody; property: "opacity"; from: 0.3; to: 1.0; duration: Theme.durationEffects; easing.type: Easing.Bezier; easing.bezierCurve: Theme.curveEffects }
+    }
     readonly property var monthNames: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
     readonly property var dayNames: ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
 
@@ -41,10 +68,7 @@ DropPanel {
                 Text { anchors.centerIn: parent; text: "‹"; color: Theme.text; font.pixelSize: 16; font.family: Theme.fontFamily }
                 MouseArea {
                     id: prevM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        if (calWin.viewMonth === 0) { calWin.viewMonth = 11; calWin.viewYear--; }
-                        else calWin.viewMonth--;
-                    }
+                    onClicked: calWin.goMonth(-1)
                 }
             }
 
@@ -61,13 +85,18 @@ DropPanel {
                 Text { anchors.centerIn: parent; text: "›"; color: Theme.text; font.pixelSize: 16; font.family: Theme.fontFamily }
                 MouseArea {
                     id: nextM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        if (calWin.viewMonth === 11) { calWin.viewMonth = 0; calWin.viewYear++; }
-                        else calWin.viewMonth++;
-                    }
+                    onClicked: calWin.goMonth(1)
                 }
             }
         }
+
+        Item {
+            id: calBody
+            Layout.fillWidth: true; Layout.fillHeight: true
+
+            ColumnLayout {
+                anchors.fill: parent
+                spacing: 10
 
         GridLayout {
             Layout.fillWidth: true; columns: 7; columnSpacing: 4
@@ -95,6 +124,8 @@ DropPanel {
                         color: modelData.isToday ? Theme.bg : Theme.text
                     }
                 }
+            }
+        }
             }
         }
     }

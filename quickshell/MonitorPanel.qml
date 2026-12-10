@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
+import Quickshell.Widgets
 
 DropPanel {
     id: monWin
@@ -111,20 +112,48 @@ DropPanel {
         }
     }
 
+    // Grouped by root ancestor (children collapse under their parent app),
+    // aggregated CPU/RAM. See procgroups.py next to this file.
     Process {
         id: psProc
-        command: ["bash", "-c",
-            "ps -eo pid,comm,%cpu,rss --no-headers --sort=" + (monWin.sortBy === "cpu" ? "-%cpu" : "-rss") + " | head -n 14 | awk '{printf \"%s|%s|%.1f|%d\\n\", $1, $2, $3, $4/1024}'"
-        ]
+        command: ["python3", Quickshell.env("HOME") + "/.config/quickshell/procgroups.py", monWin.sortBy]
         property var _buf: []
         onRunningChanged: if (running) _buf = []
         stdout: SplitParser {
             onRead: line => {
                 const p = line.trim().split("|");
-                if (p.length >= 4) psProc._buf.push({ pid: p[0], name: p[1], cpu: p[2], ram: p[3] });
+                if (p.length >= 4) psProc._buf.push({ pid: p[0], name: p[1], cpu: p[2], ram: p[3], count: p.length >= 5 ? (parseInt(p[4]) || 1) : 1 });
             }
         }
         onExited: monWin.processes = psProc._buf.slice()
+    }
+
+    function procIcon(name) {
+        if (!name) return "";
+        const n = String(name).toLowerCase();
+        const known = {
+            "chrome": ["google-chrome", "chromium", "ardia"], "chromium": ["chromium", "ardia"],
+            "firefox": ["firefox"], "code": ["code"], "cursor": ["cursor"],
+            "ghostty": ["com.mitchellh.ghostty", "ghostty"], "niri": ["niri"],
+            "quickshell": ["quickshell"], "t3code": ["t3code"],
+            "spotifast": ["spotify"], "zapfast": ["zapfast"], "discord-phoenix": ["discord"],
+            "obsidian": ["obsidian"], "cargo": ["rust"], "rustc": ["rust"],
+            "python3": ["python3"], "node": ["nodejs"], "java": ["java"], "ffmpeg": ["ffmpeg"]
+        };
+        const key = known[n] || "";
+        if (key) {
+            const keys = Array.isArray(key) ? key : [key];
+            for (let i = 0; i < keys.length; i++) {
+                const kp = Quickshell.iconPath(keys[i], true);
+                if (kp) return kp;
+            }
+        }
+        const entry = DesktopEntries.heuristicLookup(name);
+        if (entry && entry.icon) {
+            if (entry.icon.startsWith("/")) return "file://" + entry.icon;
+            return Quickshell.iconPath(entry.icon, true);
+        }
+        return "";
     }
 
     function paintArc(canvas, pct, accentCol) {
@@ -443,14 +472,47 @@ DropPanel {
                             Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 4
                             model: monWin.processes
                             delegate: Rectangle {
+                                id: procRow
                                 required property var modelData
+                                readonly property string iconSrc: monWin.procIcon(modelData.name)
                                 width: ListView.view.width; implicitHeight: 32; radius: 8
                                 color: pRowM.containsMouse ? Theme.surfaceHover : Theme.surfaceTranslucent
                                 MouseArea { id: pRowM; anchors.fill: parent; hoverEnabled: true }
 
                                 RowLayout {
                                     anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 8; spacing: 8
+                                    Item {
+                                        implicitWidth: 20; implicitHeight: 20
+                                        IconImage {
+                                            anchors.centerIn: parent
+                                            implicitSize: 17
+                                            source: procRow.iconSrc
+                                            visible: procRow.iconSrc !== ""
+                                        }
+                                        Rectangle {
+                                            visible: procRow.iconSrc === ""
+                                            anchors.centerIn: parent
+                                            width: 18; height: 18; radius: 5
+                                            color: Theme.surfaceHover
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: (modelData.name || "?").charAt(0).toUpperCase()
+                                                font.family: Theme.fontFamily; font.pixelSize: 10; font.bold: true; color: Theme.accent
+                                            }
+                                        }
+                                    }
                                     Text { Layout.fillWidth: true; elide: Text.ElideRight; text: modelData.name; font.family: Theme.fontFamily; font.pixelSize: 11; color: Theme.text }
+                                    Rectangle {
+                                        visible: (modelData.count || 1) > 1
+                                        implicitWidth: countTxt.implicitWidth + 10; implicitHeight: 18; radius: 9
+                                        color: Theme.surfaceHover
+                                        Text {
+                                            id: countTxt
+                                            anchors.centerIn: parent
+                                            text: "×" + (modelData.count || 1)
+                                            font.family: Theme.fontFamily; font.pixelSize: 9; font.bold: true; color: Theme.accent2
+                                        }
+                                    }
                                     Text { text: modelData.cpu + "%"; font.family: Theme.fontFamily; font.pixelSize: 10; font.bold: true; color: Theme.accent; Layout.preferredWidth: 42; horizontalAlignment: Text.AlignRight }
                                     Text { text: modelData.ram + "M"; font.family: Theme.fontFamily; font.pixelSize: 10; color: Theme.accent2; Layout.preferredWidth: 46; horizontalAlignment: Text.AlignRight }
                                     Rectangle {
