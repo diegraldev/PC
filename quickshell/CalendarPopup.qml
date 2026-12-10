@@ -84,6 +84,22 @@ DropPanel {
     // Animated weather backdrop (full-card scene, painted by condition)
     property int wxAnim: 0
 
+    readonly property var wxSpeeds: [22, 14, 28, 10]
+    readonly property var wxPhases: [0.0, 0.38, 0.71, 0.18]
+    readonly property var wxScales: [1.0, 0.72, 0.85, 0.6]
+    readonly property var wxYFracs: [0.12, 0.40, 0.64, 0.86]
+
+    function wxSlug() {
+        const c = wxCategory(wxCode);
+        if (c === "clear") return wxCode === 1 ? "mostly-clear-day" : "clear-day";
+        if (c === "partly") return "partly-cloudy-day";
+        if (c === "fog") return "fog-day";
+        if (c === "rain") return "rain";
+        if (c === "snow") return "snow";
+        if (c === "storm") return "thunderstorms-day-rain";
+        return "cloudy";
+    }
+
     Timer {
         interval: 33
         running: calWin.open
@@ -99,104 +115,6 @@ DropPanel {
         if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return "rain";
         if (code === 45 || code === 48) return "fog";
         return "cloudy";
-    }
-
-    function paintWxAnim(canvas) {
-        var ctx = canvas.getContext("2d");
-        var w = canvas.width, h = canvas.height;
-        ctx.reset();
-        if (w <= 0 || h <= 0 || calWin.wxState !== "ready") return;
-        const cat = wxCategory(calWin.wxCode);
-        const tt = calWin.wxAnim / 1000.0;
-
-        ctx.fillStyle = (cat === "clear" || cat === "partly") ? "rgba(250,180,80,0.10)"
-            : (cat === "rain" || cat === "storm") ? "rgba(80,130,220,0.12)"
-            : cat === "snow" ? "rgba(220,230,255,0.10)" : "rgba(170,180,200,0.10)";
-        ctx.fillRect(0, 0, w, h);
-
-        function cloud(cx, cy, sc, alpha, dark) {
-            ctx.fillStyle = dark ? "rgba(150,160,185," + alpha + ")" : "rgba(215,225,242," + alpha + ")";
-            ctx.beginPath(); ctx.arc(cx, cy, 16 * sc, 0, Math.PI * 2); ctx.fill();
-            ctx.beginPath(); ctx.arc(cx + 16 * sc, cy + 3 * sc, 12 * sc, 0, Math.PI * 2); ctx.fill();
-            ctx.beginPath(); ctx.arc(cx - 15 * sc, cy + 4 * sc, 11 * sc, 0, Math.PI * 2); ctx.fill();
-        }
-
-        if (cat === "clear" || cat === "partly") {
-            const cx = w * 0.70 + Math.sin(tt * 0.25) * 8;
-            const cy = h * 0.16 + Math.cos(tt * 0.18) * 5;
-            const pulse = 1 + Math.sin(tt * 0.9) * 0.08;
-            const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, w * 0.6 * pulse);
-            grad.addColorStop(0, "rgba(255,190,90,0.40)");
-            grad.addColorStop(1, "rgba(255,190,90,0)");
-            ctx.fillStyle = grad;
-            ctx.fillRect(0, 0, w, h);
-            ctx.beginPath();
-            ctx.arc(cx, cy, 12 * pulse, 0, Math.PI * 2);
-            ctx.fillStyle = "rgba(255,205,110,0.55)";
-            ctx.fill();
-        }
-
-        if (cat === "fog") {
-            for (let i = 0; i < 5; i++) {
-                const speed = 6 + i * 2;
-                const span = w + 160;
-                const x = ((i * 71 + tt * speed) % span) - 80;
-                const y = h * (0.18 + i * 0.17);
-                ctx.fillStyle = "rgba(200,210,225,0.13)";
-                ctx.beginPath(); ctx.arc(x, y, 34, 0, Math.PI * 2); ctx.fill();
-                ctx.beginPath(); ctx.arc(x + 28, y + 5, 24, 0, Math.PI * 2); ctx.fill();
-            }
-        } else if (cat !== "clear") {
-            const dark = cat === "storm";
-            for (let i = 0; i < 5; i++) {
-                const speed = 9 + i * 3.5;
-                const span = w + 150;
-                const x = ((i * 83 + tt * speed) % span) - 75;
-                const y = h * (0.14 + i * 0.17);
-                cloud(x, y, 0.9 + (i % 3) * 0.25, dark ? 0.26 : 0.18, dark);
-            }
-        }
-
-        if (cat === "rain" || cat === "storm") {
-            ctx.strokeStyle = "rgba(160,200,255,0.32)";
-            ctx.lineWidth = 1.4;
-            for (let i = 0; i < 34; i++) {
-                const x = (i * 37) % Math.max(1, w - 16) + 4;
-                const y = ((i * 53 + tt * 200) % (h + 24)) - 12;
-                ctx.beginPath();
-                ctx.moveTo(x, y);
-                ctx.lineTo(x - 3, y + 13);
-                ctx.stroke();
-            }
-        }
-
-        if (cat === "snow") {
-            ctx.fillStyle = "rgba(255,255,255,0.5)";
-            for (let i = 0; i < 30; i++) {
-                const x = ((i * 41) % Math.max(1, w - 6)) + 3 + Math.sin(tt * 0.8 + i) * 3;
-                const y = ((i * 67 + tt * 30) % (h + 8)) - 4;
-                ctx.beginPath();
-                ctx.arc(x, y, 1.6, 0, Math.PI * 2);
-                ctx.fill();
-            }
-        }
-
-        if (cat === "storm") {
-            const phase = tt % 7;
-            if (phase < 0.14) {
-                ctx.fillStyle = "rgba(255,255,255,0.10)";
-                ctx.fillRect(0, 0, w, h);
-                const lx = w * (0.45 + 0.12 * Math.sin(tt * 0.7));
-                ctx.strokeStyle = "rgba(255,240,170,0.7)";
-                ctx.lineWidth = 1.8;
-                ctx.beginPath();
-                ctx.moveTo(lx, h * 0.10);
-                ctx.lineTo(lx - w * 0.08, h * 0.24);
-                ctx.lineTo(lx + w * 0.03, h * 0.24);
-                ctx.lineTo(lx - w * 0.06, h * 0.40);
-                ctx.stroke();
-            }
-        }
     }
 
     function fetchWeather() {
@@ -327,16 +245,33 @@ DropPanel {
             color: Theme.surfaceTranslucent
             clip: true
 
-            Canvas {
-                id: wxBg
+            Repeater {
+                model: 4
+                delegate: Image {
+                    required property int index
+                    width: 86 * calWin.wxScales[index]
+                    height: width
+                    fillMode: Image.PreserveAspectFit
+                    smooth: true
+                    opacity: 0.42
+                    source: "file://" + Quickshell.env("HOME") + "/.config/quickshell/assets/weather-icons/themed/" + calWin.wxSlug() + ".svg"
+                    y: parent.height * calWin.wxYFracs[index] - height / 2
+                    x: {
+                        const span = parent.width + 180;
+                        const travel = calWin.wxAnim / 1000 * calWin.wxSpeeds[index];
+                        const base = calWin.wxPhases[index] * span;
+                        return ((base + travel) % span) - 90;
+                    }
+                }
+            }
+
+            Rectangle {
                 anchors.fill: parent
-                antialiasing: true
-                onPaint: calWin.paintWxAnim(wxBg)
-                Connections {
-                    target: calWin
-                    function onWxAnimChanged() { wxBg.requestPaint(); }
-                    function onWxCodeChanged() { wxBg.requestPaint(); }
-                    function onWxStateChanged() { wxBg.requestPaint(); }
+                gradient: Gradient {
+                    orientation: Gradient.Vertical
+                    GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.12) }
+                    GradientStop { position: 0.55; color: Qt.rgba(0, 0, 0, 0.22) }
+                    GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.45) }
                 }
             }
 

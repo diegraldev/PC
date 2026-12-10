@@ -87,6 +87,41 @@ write_hyprlock_colors() {
 EOF
 }
 
+
+# Recolor Meteocons SVGs (assets/weather-icons/src) into themed/ copies:
+# saturated warm colors -> accent, saturated cool colors -> accent2,
+# neutrals (cloud whites/grays) unchanged. Calendar card drifts several
+# themed instances across itself; QT's SVG renderer is static, motion
+# comes from QML position bindings, not from the SVG.
+write_weather_icons() {
+  local acc="$1" acc2="$2"
+  local src_dir="$QS_DIR/assets/weather-icons/src"
+  local out_dir="$QS_DIR/assets/weather-icons/themed"
+  [ -d "$src_dir" ] || return 0
+  mkdir -p "$out_dir"
+  python3 - "$src_dir" "$out_dir" "$acc" "$acc2" <<'PYEOF' 2>/dev/null || true
+import colorsys, os, re, sys
+src_dir, out_dir, acc, acc2 = sys.argv[1:5]
+def themed(hexcol):
+    h = hexcol.lstrip('#')
+    r, g, b = (int(h[i:i+2], 16) / 255 for i in (0, 2, 4))
+    hh, ll, ss = colorsys.rgb_to_hls(r, g, b)
+    if ss < 0.25 or ll > 0.85 or ll < 0.15:
+        return hexcol
+    deg = hh * 360
+    return acc if (deg < 75 or deg >= 330) else acc2
+for name in os.listdir(src_dir):
+    if not name.endswith('.svg'):
+        continue
+    txt = open(os.path.join(src_dir, name), encoding='utf-8').read()
+    out = re.sub(r'#[0-9A-Fa-f]{6}\b', lambda m: themed(m.group(0)), txt)
+    tmp = os.path.join(out_dir, '.' + name + '.tmp')
+    with open(tmp, 'w', encoding='utf-8') as f:
+        f.write(out)
+    os.replace(tmp, os.path.join(out_dir, name))
+PYEOF
+}
+
 write_ghostty_theme() {
   local bg="$1" surf="$2" surfH="$3" acc="$4" acc2="$5" txt="$6" mut="$7" danger="$8" success="$9"
   mkdir -p "$HOME/.config/ghostty/themes"
@@ -808,6 +843,7 @@ write_theme() {
 
   write_hyprlock_colors "$bg" "$accent" "$text" "$wall"
   write_ghostty_theme "$bg" "$surface" "$surfaceHover" "$accent" "$accent2" "$text" "$textMuted" "$danger" "$success"
+  write_weather_icons "$accent" "$accent2"
   write_btop_theme "$bg" "$surface" "$border" "$accent" "$accent2" "$text" "$textMuted" "$danger" "$success"
   write_fastfetch_accent "$accent" "$accent2" "$text" "$textMuted"
   write_starship_theme "$bg" "$surface" "$accent" "$accent2" "$text" "$danger"
