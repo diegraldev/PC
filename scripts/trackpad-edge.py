@@ -110,6 +110,7 @@ def main():
     last_mouse = 0.0
 
     touching = False
+    btn_touch = False
     slot = 0
     slot_touch = {}
     cur_x = 0.5
@@ -221,7 +222,7 @@ def main():
                                 last_step_y = cur_y
                                 top_fired = False
                                 zone = None
-                            elif val < 0 and touching:
+                            elif val < 0 and touching and not btn_touch:
                                 handle_touch_up(now)
                     elif slot == 0:
                         if code in (ABS_MT_POSITION_X, ABS_X):
@@ -230,6 +231,7 @@ def main():
                             cur_y = (val - ymin) / yr
 
                 elif etype == EV_KEY and code == BTN_TOUCH:
+                    btn_touch = (val == 1)
                     if val == 1 and not touching:
                         touching = True
                         touch_start_time = now
@@ -238,35 +240,45 @@ def main():
                         last_step_y = cur_y
                         top_fired = False
                         zone = None
-                    elif val == 0 and touching:
+                    elif val == 0 and touching and not slot_touch.get(0, False):
                         handle_touch_up(now)
 
                 elif etype == EV_SYN and touching:
-                    if now - touch_start_time > 8.0:
-                        log("stuck touch >8s, force reset")
-                        touching = False
-                        zone = None
-                        top_fired = True
-                    if zone is None and touching:
+                    if now - touch_start_time > 20.0:
+                        # Long slide: re-anchor instead of killing the touch
+                        # (the old 8s watchdog reset left the finger dead
+                        # until lift+retouch, which read as "broken").
+                        log("long touch >20s, re-anchor")
+                        touch_start_time = now
                         start_x = cur_x
                         start_y = cur_y
                         last_step_y = cur_y
-                        unlocked = ((now - last_kbd) >= KBD_SAFETY_SEC) and ((now - last_mouse) >= MOUSE_SAFETY_SEC)
-                        if unlocked:
-                            log(f"touch zone check x={cur_x:.2f} y={cur_y:.2f}")
+                        zone = None
+                        top_fired = False
+
+                    # Zone is re-evaluated every frame until an edge zone
+                    # latches: entering an edge mid-touch (or the safety
+                    # lock expiring mid-touch) still activates the gesture.
+                    unlocked = ((now - last_kbd) >= KBD_SAFETY_SEC) and ((now - last_mouse) >= MOUSE_SAFETY_SEC)
+                    if zone is None or zone == "center":
                         if unlocked and cur_y <= 0.16:
                             zone = "top"
+                            start_x = cur_x
+                            start_y = cur_y
+                            last_step_y = cur_y
+                            log(f"zone top x={cur_x:.2f} y={cur_y:.2f}")
                         elif unlocked and cur_x >= 0.89:
                             zone = "right"
+                            last_step_y = cur_y
+                            log(f"zone right x={cur_x:.2f} y={cur_y:.2f}")
                         elif unlocked and cur_x <= 0.11:
                             zone = "left"
+                            last_step_y = cur_y
+                            log(f"zone left x={cur_x:.2f} y={cur_y:.2f}")
                         else:
                             zone = "center"
-                            last_mouse = now
 
-                    if zone == "center":
-                        last_mouse = now
-                    elif zone == "right":
+                    if zone == "right":
                         dy = last_step_y - cur_y
                         if abs(dy) >= 0.045:
                             if dy > 0:
