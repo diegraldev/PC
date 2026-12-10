@@ -223,6 +223,10 @@ DropPanel {
         return { day: todayTick.getDate(), total: total, pct: Math.round(todayTick.getDate() / total * 100) };
     }
 
+    function monthPct() {
+        return monthProgress().pct / 100;
+    }
+
     ColumnLayout {
         anchors.fill: parent
         spacing: 10
@@ -447,7 +451,7 @@ DropPanel {
                                 Layout.fillWidth: true; height: 5; radius: 3; color: Theme.bgTranslucent
                                 Rectangle {
                                     height: parent.height; radius: 3
-                                    width: parent.width * Math.min(1, Math.max(0, ({ calWin.todayTick; return calWin.monthProgress().pct / 100; })))
+                                    width: parent.width * Math.min(1, Math.max(0, calWin.monthPct()))
                                     color: Theme.accent2
                                     Behavior on width { NumberAnimation { duration: 300 } }
                                 }
