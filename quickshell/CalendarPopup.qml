@@ -7,13 +7,13 @@ DropPanel {
     id: calWin
 
     panelWidth: 300
-    panelHeight: 384
+    panelHeight: 320
     alignCenter: true
 
     property int viewYear: new Date().getFullYear()
     property int viewMonth: new Date().getMonth()
     property int navDir: 0
-    property int page: 0 // 0: Calendario, 1: Clima + Hoy
+    property int page: 0 // 0: Calendario, 1: Clima + Pomodoro
 
     // Two-finger horizontal trackpad swipe switches pages (like MonitorPanel);
     // month navigation stays on the chevrons.
@@ -25,7 +25,6 @@ DropPanel {
         viewMonth = today.getMonth();
         page = 0;
         fetchWeather();
-        todayTick = new Date();
     }
 
     function goMonth(dir) {
@@ -172,59 +171,6 @@ DropPanel {
                     "notify-send -a Pomodoro 'Tiempo cumplido' 'Tómate una pausa' >/dev/null 2>&1 || true"]);
             }
         }
-    }
-
-    // ---- Hoy: frase del día, cuenta al finde y progreso del mes ----
-    property var todayTick: new Date()
-
-    Timer {
-        interval: 60000
-        running: calWin.open
-        repeat: true
-        onTriggered: calWin.todayTick = new Date()
-    }
-
-    readonly property var quotes: [
-        "La mejor manera de predecir el futuro es crearlo.",
-        "Hecho es mejor que perfecto.",
-        "Un día a la vez, un commit a la vez.",
-        "La disciplina es el puente entre las metas y los logros.",
-        "La constancia vence al talento cuando el talento no trabaja.",
-        "Primero lo difícil, después lo demás.",
-        "El código que no existe no tiene bugs.",
-        "Pequeños avances todos los días suman.",
-        "No cuentes los días, haz que los días cuenten.",
-        "La práctica convierte lo imposible en rutina.",
-        "Menos interrupciones, más terminado.",
-        "Si funciona y se entiende, está bien hecho.",
-        "El descanso también es parte del progreso.",
-        "Hoy es un buen día para cerrar ese PR."
-    ]
-
-    function dayOfYear(d) {
-        const start = new Date(d.getFullYear(), 0, 0);
-        return Math.floor((d - start) / 86400000);
-    }
-
-    function quoteOfDay() {
-        return quotes[dayOfYear(todayTick) % quotes.length];
-    }
-
-    function weekendIn() {
-        const dow = todayTick.getDay(); // 0 dom ... 6 sáb
-        if (dow === 0) return "Domingo: recarga total";
-        if (dow === 6) return "¡Es sábado!";
-        const diff = 6 - dow;
-        return "Finde en " + diff + (diff === 1 ? " día" : " días");
-    }
-
-    function monthProgress() {
-        const total = new Date(todayTick.getFullYear(), todayTick.getMonth() + 1, 0).getDate();
-        return { day: todayTick.getDate(), total: total, pct: Math.round(todayTick.getDate() / total * 100) };
-    }
-
-    function monthPct() {
-        return monthProgress().pct / 100;
     }
 
     ColumnLayout {
@@ -410,49 +356,6 @@ DropPanel {
                                     height: parent.height; radius: 3
                                     width: parent.width * Math.min(1, Math.max(0, 1 - calWin.pomoLeftSec / calWin.pomoTotal))
                                     color: calWin.pomoRunning ? Theme.accent : Theme.accent2
-                                    Behavior on width { NumberAnimation { duration: 300 } }
-                                }
-                            }
-                        }
-                    }
-
-                    Rectangle {
-                        Layout.fillWidth: true
-                        implicitHeight: hoyCol.implicitHeight + 20
-                        radius: 14; color: Theme.surfaceTranslucent
-
-                        ColumnLayout {
-                            id: hoyCol
-                            anchors.fill: parent; anchors.margins: 10; spacing: 4
-
-                            Text { text: "HOY"; font.family: Theme.fontFamily; font.pixelSize: 9; font.bold: true; color: Theme.textMuted }
-
-                            Text {
-                                Layout.fillWidth: true
-                                wrapMode: Text.WordWrap
-                                text: { calWin.todayTick; return "“" + calWin.quoteOfDay() + "”"; }
-                                font.family: Theme.fontFamily; font.pixelSize: 12; font.italic: true; color: Theme.text
-                            }
-
-                            RowLayout {
-                                Layout.fillWidth: true; spacing: 8
-                                Text {
-                                    text: { calWin.todayTick; return calWin.weekendIn(); }
-                                    font.family: Theme.fontFamily; font.pixelSize: 11; font.bold: true; color: Theme.accent
-                                }
-                                Item { Layout.fillWidth: true }
-                                Text {
-                                    text: { calWin.todayTick; const p = calWin.monthProgress(); return "Día " + p.day + " de " + p.total + " · " + p.pct + "%"; }
-                                    font.family: "Geist Mono"; font.pixelSize: 10; color: Theme.textMuted
-                                }
-                            }
-
-                            Rectangle {
-                                Layout.fillWidth: true; height: 5; radius: 3; color: Theme.bgTranslucent
-                                Rectangle {
-                                    height: parent.height; radius: 3
-                                    width: parent.width * Math.min(1, Math.max(0, calWin.monthPct()))
-                                    color: Theme.accent2
                                     Behavior on width { NumberAnimation { duration: 300 } }
                                 }
                             }
