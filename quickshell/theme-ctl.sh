@@ -119,7 +119,14 @@ for name in os.listdir(src_dir):
     with open(tmp, 'w', encoding='utf-8') as f:
         f.write(out)
     os.replace(tmp, os.path.join(out_dir, name))
+
 PYEOF
+  # Regenerate animated GIFs from the freshly themed SVGs in the background
+  # (Chromium frame capture via render-weather-gifs.py; skipped silently
+  # when playwright is unavailable so theme apply never blocks on it).
+  if [ -f "$QS_DIR/render-weather-gifs.py" ] && python3 -c "import playwright" 2>/dev/null; then
+    nohup python3 "$QS_DIR/render-weather-gifs.py" >/dev/null 2>&1 &
+  fi
 }
 
 write_ghostty_theme() {

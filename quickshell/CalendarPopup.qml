@@ -107,6 +107,27 @@ DropPanel {
         onTriggered: calWin.wxAnim += 33
     }
 
+    // Per-instance trajectories: i0 L->R with bob, i1 R->L diagonal,
+    // i2 drops from the top with sway, i3 faster L->R. Phases/speeds are
+    // deliberately unrelated so the copies never move in formation.
+    function wxTrajX(i, pw) {
+        const span = pw + 180;
+        const tt = wxAnim / 1000;
+        if (i === 1) return pw - (((wxPhases[i] * span + tt * 13) % span) - 90);
+        if (i === 2) return pw * 0.30 + Math.sin(tt * 0.9 + i * 1.7) * 26;
+        return ((wxPhases[i] * span + tt * (i === 0 ? 22 : 17)) % span) - 90;
+    }
+
+    function wxTrajY(i, ph, hh) {
+        const tt = wxAnim / 1000;
+        if (i === 2) {
+            const span = ph + 180;
+            return ((wxPhases[i] * span + tt * 16) % span) - 90;
+        }
+        if (i === 1) return ph * 0.42 - hh / 2 + Math.sin(tt * 1.3 + 2.0) * 14;
+        return ph * wxYFracs[i] - hh / 2 + Math.sin(tt * 0.8 + i * 1.3) * 7;
+    }
+
     function wxCategory(code) {
         if (code === 0 || code === 1) return "clear";
         if (code === 2) return "partly";
@@ -247,21 +268,18 @@ DropPanel {
 
             Repeater {
                 model: 4
-                delegate: Image {
+                delegate: AnimatedImage {
                     required property int index
                     width: 86 * calWin.wxScales[index]
                     height: width
                     fillMode: Image.PreserveAspectFit
                     smooth: true
-                    opacity: 0.42
-                    source: "file://" + Quickshell.env("HOME") + "/.config/quickshell/assets/weather-icons/themed/" + calWin.wxSlug() + ".svg"
-                    y: parent.height * calWin.wxYFracs[index] - height / 2
-                    x: {
-                        const span = parent.width + 180;
-                        const travel = calWin.wxAnim / 1000 * calWin.wxSpeeds[index];
-                        const base = calWin.wxPhases[index] * span;
-                        return ((base + travel) % span) - 90;
-                    }
+                    opacity: 0.5
+                    playing: calWin.open
+                    loops: Animation.Infinite
+                    source: "file://" + Quickshell.env("HOME") + "/.config/quickshell/assets/weather-icons/themed/" + calWin.wxSlug() + ".gif"
+                    x: calWin.wxTrajX(index, parent.width)
+                    y: calWin.wxTrajY(index, parent.height, height)
                 }
             }
 
