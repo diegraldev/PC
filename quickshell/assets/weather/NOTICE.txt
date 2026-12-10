@@ -1,0 +1,3 @@
+Weather animations: XBMC-Addons/resource.images.weathericons.animated
+https://github.com/XBMC-Addons/resource.images.weathericons.animated
+Licensed CC BY-SA 3.0 (see LICENSE.txt in that repo).

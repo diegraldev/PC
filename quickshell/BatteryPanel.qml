@@ -8,7 +8,7 @@ DropPanel {
     id: batWin
 
     panelWidth: 336
-    panelHeight: 396
+    panelHeight: 332
     alignLeft: true
     leftOffset: 10
 
@@ -19,17 +19,13 @@ DropPanel {
     property int chargeLimit: 100
     property string batHealth: "--%"
 
-    // Headphones (Bluetooth) battery, via BlueZ Battery1 percentage.
-    property string phonesName: "Headphones"
-    property int phonesPct: -1
-    property bool phonesSeen: false
 
     readonly property var bat: UPower.displayDevice
     readonly property int batPct: bat && bat.ready ? Math.round(bat.percentage * 100) : 100
     readonly property real batRate: bat && bat.ready ? Math.abs(bat.changeRate) : 0
     readonly property bool batCharging: bat && bat.ready && (bat.state === UPowerDeviceState.Charging || bat.state === UPowerDeviceState.FullyCharged)
 
-    onOpenChanged: if (open) { infoProc.running = true; phonesProc.running = true; }
+    onOpenChanged: if (open) infoProc.running = true
 
     Process {
         id: infoProc
@@ -60,36 +56,6 @@ DropPanel {
                 }
             }
         }
-    }
-
-    Process {
-        id: phonesProc
-        command: ["bash", "-c",
-            "mac=$(bluetoothctl devices Connected 2>/dev/null | awk '{print $2; exit}'); " +
-            "if [ -z \"$mac\" ]; then echo \"none||\"; exit 0; fi; " +
-            "name=$(bluetoothctl info \"$mac\" 2>/dev/null | awk -F': ' '/^Name:/{print $2; exit}'); " +
-            "pct=$(busctl get-property org.bluez \"/org/bluez/hci0/dev_${mac//:/_}\" org.bluez.Battery1 Percentage 2>/dev/null | awk '{print $2}'); " +
-            "printf '%s|%s' \"${name:-Headphones}\" \"${pct:-}\""]
-        stdout: SplitParser {
-            onRead: line => {
-                const p = line.trim().split("|");
-                if (p[0] === "none") {
-                    batWin.phonesSeen = false;
-                    batWin.phonesPct = -1;
-                } else if (p.length >= 2) {
-                    batWin.phonesSeen = true;
-                    batWin.phonesName = p[0] || "Headphones";
-                    batWin.phonesPct = parseInt(p[1]);
-                }
-            }
-        }
-    }
-
-    Timer {
-        interval: 30000
-        running: batWin.open
-        repeat: true
-        onTriggered: phonesProc.running = true
     }
 
     ColumnLayout {
@@ -137,55 +103,6 @@ DropPanel {
                             Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
                         }
                     }
-                }
-            }
-        }
-
-        // === HEADPHONES (BLUETOOTH) ===
-        Rectangle {
-            Layout.fillWidth: true
-            implicitHeight: 64
-            radius: 14
-            color: Theme.surfaceTranslucent
-
-            RowLayout {
-                anchors.fill: parent; anchors.margins: 14; spacing: 12
-
-                Text { text: "󰂱"; font.family: Theme.fontFamily; font.pixelSize: 20; color: Theme.accent2 }
-
-                ColumnLayout {
-                    Layout.fillWidth: true; spacing: 2
-                    Text {
-                        text: batWin.phonesSeen ? batWin.phonesName : "Headphones"
-                        font.family: Theme.fontFamily; font.pixelSize: 12; font.bold: true; color: Theme.text
-                        elide: Text.ElideRight; Layout.fillWidth: true
-                    }
-                    Text {
-                        visible: batWin.phonesSeen && batWin.phonesPct >= 0
-                        text: "Reported by the device (standard Bluetooth battery)"
-                        font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.textMuted
-                    }
-                    Text {
-                        visible: !batWin.phonesSeen
-                        text: "Not connected"
-                        font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.textMuted
-                    }
-                    Rectangle {
-                        visible: batWin.phonesSeen && batWin.phonesPct >= 0
-                        Layout.fillWidth: true; Layout.topMargin: 3
-                        height: 5; radius: 3; color: Theme.bgTranslucent
-                        Rectangle {
-                            width: parent.width * Math.min(1, Math.max(0, batWin.phonesPct / 100))
-                            height: parent.height; radius: 3; color: Theme.accent2
-                            Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-                        }
-                    }
-                }
-
-                Text {
-                    visible: batWin.phonesSeen && batWin.phonesPct >= 0
-                    text: batWin.phonesPct + "%"
-                    font.family: "Geist Mono"; font.pixelSize: 17; font.bold: true; color: Theme.accent2
                 }
             }
         }

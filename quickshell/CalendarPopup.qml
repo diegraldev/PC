@@ -81,98 +81,27 @@ DropPanel {
         return "—";
     }
 
-    function wxGlyph(code) {
-        if (code === 0) return "☀";
-        if (code === 1 || code === 2) return "⛅";
-        if (code === 3) return "☁";
-        if (code === 45 || code === 48) return "🌫";
-        if (code >= 71 && code <= 77) return "❄";
-        if (code >= 85 && code <= 86) return "❄";
-        if (code >= 95) return "⛈";
-        if (code >= 51) return "🌧";
-        return "☁";
+    // Real animated frame sets (XBMC weathericons, CC BY-SA 3.0; see assets/weather/NOTICE.txt)
+    property int wxFrame: 0
+
+    function wxInfo(code) {
+        if (code === 0) return { f: "32", n: 9 };
+        if (code === 1) return { f: "44", n: 48 };
+        if (code === 2) return { f: "30", n: 35 };
+        if (code === 3) return { f: "12", n: 18 };
+        if (code === 45 || code === 48) return { f: "19", n: 1 };
+        if (code >= 51 && code <= 55) return { f: "11", n: 11 };
+        if ((code >= 71 && code <= 77) || (code >= 85 && code <= 86)) return { f: "14", n: 16 };
+        if (code >= 95) return { f: "3", n: 15 };
+        if (code >= 61) return { f: "10", n: 18 };
+        return { f: "12", n: 18 };
     }
 
-    function wxCategory(code) {
-        if (code === 0 || code === 1) return "clear";
-        if (code === 2) return "partly";
-        if (code >= 95) return "storm";
-        if ((code >= 71 && code <= 77) || (code >= 85 && code <= 86)) return "snow";
-        if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return "rain";
-        return "cloudy";
-    }
-
-    // Weather backdrop painted on the card: wash + motifs at low opacity.
-    function paintWx(canvas) {
-        var ctx = canvas.getContext("2d");
-        var w = canvas.width, h = canvas.height;
-        ctx.reset();
-        if (w <= 0 || h <= 0 || calWin.wxState !== "ready") return;
-        const cat = wxCategory(calWin.wxCode);
-
-        ctx.fillStyle = (cat === "clear" || cat === "partly") ? "rgba(250,180,80,0.10)"
-            : (cat === "rain" || cat === "storm") ? "rgba(80,130,220,0.12)"
-            : cat === "snow" ? "rgba(220,230,255,0.10)" : "rgba(170,180,200,0.10)";
-        ctx.fillRect(0, 0, w, h);
-
-        if (cat === "clear" || cat === "partly") {
-            const cx = w * 0.72, cy = h * 0.16;
-            const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, w * 0.55);
-            grad.addColorStop(0, "rgba(255,190,90,0.38)");
-            grad.addColorStop(1, "rgba(255,190,90,0)");
-            ctx.fillStyle = grad;
-            ctx.fillRect(0, 0, w, h);
-            ctx.beginPath();
-            ctx.arc(cx, cy, 11, 0, Math.PI * 2);
-            ctx.fillStyle = "rgba(255,205,110,0.55)";
-            ctx.fill();
-        }
-
-        if (cat === "partly" || cat === "cloudy" || cat === "rain" || cat === "storm") {
-            const blobs = [[0.30, 0.20, 20], [0.48, 0.24, 15], [0.62, 0.18, 13],
-                           [0.22, 0.34, 14], [0.45, 0.38, 11], [0.70, 0.30, 12]];
-            ctx.fillStyle = "rgba(205,215,230,0.20)";
-            for (let i = 0; i < blobs.length; i++) {
-                ctx.beginPath();
-                ctx.arc(blobs[i][0] * w, blobs[i][1] * h, blobs[i][2], 0, Math.PI * 2);
-                ctx.fill();
-            }
-        }
-
-        if (cat === "rain" || cat === "storm") {
-            ctx.strokeStyle = "rgba(160,200,255,0.35)";
-            ctx.lineWidth = 1.4;
-            for (let i = 0; i < 16; i++) {
-                const x = ((i * 37) % Math.max(1, w - 20)) + 4;
-                const y = (i * 53) % Math.max(1, h - 30);
-                ctx.beginPath();
-                ctx.moveTo(x, y);
-                ctx.lineTo(x - 5, y + 16);
-                ctx.stroke();
-            }
-        }
-
-        if (cat === "snow") {
-            ctx.fillStyle = "rgba(255,255,255,0.45)";
-            for (let i = 0; i < 26; i++) {
-                const x = ((i * 41) % Math.max(1, w - 6)) + 3;
-                const y = ((i * 67) % Math.max(1, h - 6)) + 3;
-                ctx.beginPath();
-                ctx.arc(x, y, 1.6, 0, Math.PI * 2);
-                ctx.fill();
-            }
-        }
-
-        if (cat === "storm") {
-            ctx.strokeStyle = "rgba(255,240,170,0.65)";
-            ctx.lineWidth = 1.8;
-            ctx.beginPath();
-            ctx.moveTo(w * 0.68, h * 0.08);
-            ctx.lineTo(w * 0.60, h * 0.20);
-            ctx.lineTo(w * 0.66, h * 0.20);
-            ctx.lineTo(w * 0.56, h * 0.34);
-            ctx.stroke();
-        }
+    Timer {
+        interval: 90
+        running: calWin.open
+        repeat: true
+        onTriggered: calWin.wxFrame++
     }
 
     function fetchWeather() {
@@ -303,30 +232,24 @@ DropPanel {
             color: Theme.surfaceTranslucent
             clip: true
 
-            Canvas {
-                id: wxBg
-                anchors.fill: parent
-                antialiasing: true
-                onPaint: calWin.paintWx(wxBg)
-                Connections {
-                    target: calWin
-                    function onWxCodeChanged() { wxBg.requestPaint(); }
-                    function onWxStateChanged() { wxBg.requestPaint(); }
-                }
-            }
-
             ColumnLayout {
                 anchors.fill: parent; anchors.margins: 10; spacing: 3
 
                 Text { text: "WEATHER"; font.family: Theme.fontFamily; font.pixelSize: 9; font.bold: true; color: Theme.textMuted; Layout.alignment: Qt.AlignHCenter }
                 Text { text: "GUAYAQUIL"; font.family: Theme.fontFamily; font.pixelSize: 9; font.bold: true; color: Theme.textMuted; Layout.alignment: Qt.AlignHCenter }
 
-                Text {
+                Image {
                     visible: calWin.wxState === "ready"
-                    text: calWin.wxGlyph(calWin.wxCode)
-                    font.pixelSize: 26; color: Theme.accent2
                     Layout.alignment: Qt.AlignHCenter
                     Layout.topMargin: 6
+                    Layout.preferredWidth: 72; Layout.preferredHeight: 72
+                    fillMode: Image.PreserveAspectFit
+                    smooth: true
+                    source: {
+                        const info = calWin.wxInfo(calWin.wxCode);
+                        const idx = (calWin.wxFrame % info.n) + 1;
+                        return "file://" + Quickshell.env("HOME") + "/.config/quickshell/assets/weather/" + info.f + "/weather-" + info.f.padStart(2, "0") + "_" + String(idx).padStart(2, "0") + ".png";
+                    }
                 }
 
                 Text {
