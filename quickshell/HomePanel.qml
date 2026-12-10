@@ -11,7 +11,7 @@ DropPanel {
 
     panelWidth: 380
     // Responsive exact height hugging content — ZERO wasted empty bottom space!
-    panelHeight: Math.min(680, homeCol.implicitHeight + 28)
+    panelHeight: Math.min(840, homeCol.implicitHeight + 28)
     rightOffset: 10
 
     property bool audioExpanded: false
@@ -20,6 +20,7 @@ DropPanel {
     property bool vpnExpanded: false
     property bool netExpanded: false
     property bool rgbExpanded: false
+    property bool budsExpanded: false
     property bool lsExpanded: false
     property bool lsActive: false
     property var lsPeers: []
@@ -119,6 +120,7 @@ DropPanel {
         vpnExpanded = (which === "vpn") ? !vpnExpanded : false;
         netExpanded = (which === "net") ? !netExpanded : false;
         rgbExpanded = (which === "rgb") ? !rgbExpanded : false;
+        budsExpanded = (which === "buds") ? !budsExpanded : false;
         lsExpanded = (which === "ls") ? !lsExpanded : false;
 
         if (audioExpanded) audioDetailProc.running = true;
@@ -126,6 +128,7 @@ DropPanel {
         if (vpnExpanded) vpnStatusProc.running = true;
         if (netExpanded) netListProc.running = true;
         if (rgbExpanded) rgbReadProc.running = true;
+        if (budsExpanded) budsReadProc.running = true;
         if (lsExpanded) lsStatusProc.running = true;
     }
 
@@ -137,8 +140,92 @@ DropPanel {
             heroCanvas.loadImage(Theme.wallpaper !== "" ? ("file://" + Theme.wallpaper) : "");
             if (audioExpanded) audioDetailProc.running = true;
             if (btExpanded) btListProc.running = true;
+            if (budsExpanded) budsReadProc.running = true;
             if (netExpanded) netListProc.running = true;
         }
+    }
+
+    // === TOZO NC20 headphones (vendor GATT via tozo-nc20.py) ===
+    readonly property string budsScript: Quickshell.env("HOME") + "/.config/quickshell/tozo-nc20.py"
+    property bool budsLoaded: false
+    property string budBatText: "···"
+    property string budMode: "normal"
+    property bool budGaming: false
+    property bool budAdaptive: false
+    property bool budWear: false
+    property bool budLdac: false
+    property string budEqKey: "custom"
+    property string budEqLabel: "Custom"
+    property string budGestL: ""
+    property string budGestR: ""
+    property bool budEqOpen: false
+
+    readonly property var budEqPresets: [
+        { k: "flat", l: "Flat" }, { k: "bass_boost", l: "Bass Boost" }, { k: "bass", l: "Bass" },
+        { k: "classical", l: "Classical" }, { k: "dance", l: "Dance" }, { k: "deep", l: "Deep" },
+        { k: "jazz", l: "Jazz" }, { k: "vocal", l: "Vocal" }, { k: "treble", l: "Treble" },
+        { k: "rock", l: "Rock" }, { k: "pop", l: "Pop" }, { k: "latin", l: "Latin" },
+        { k: "custom_dip", l: "Custom 800Hz −5" }
+    ]
+
+    function budShortTouch(s) {
+        const m = { "PLAY/PAUSE": "Play", "FORWARD": "Next", "BACKWARD": "Prev", "ANC": "ANC", "ANC_OFF": "ANC off",
+                    "VOLUME_UP": "Vol+", "VOLUME_DOWN": "Vol−", "WAKE_ASSISTANT": "Assistant", "DISABLE": "Off",
+                    "TRANSPARENCY": "Transp.", "GAMING_MODE": "Gaming" };
+        return m[s] || s;
+    }
+
+    function budGestLine(cfg) {
+        if (!cfg) return "";
+        return budShortTouch(cfg.single_click) + " · " + budShortTouch(cfg.double_click) + " · " +
+               budShortTouch(cfg.triple_click) + " · " + budShortTouch(cfg.long_press);
+    }
+
+    function budsApply(args) {
+        Quickshell.execDetached(["python3", budsScript].concat(args));
+        budsRefreshT.restart();
+    }
+
+    Timer { id: budsRefreshT; interval: 1400; onTriggered: budsReadProc.running = true }
+
+    Process {
+        id: budsReadProc
+        command: ["python3", homeWin.budsScript, "--compact"]
+        stdout: SplitParser {
+            onRead: line => {
+                try {
+                    const d = JSON.parse(line.trim());
+                    const b = d.battery || {};
+                    const l = b.left || 0, r = b.right || 0;
+                    if (b.single !== undefined) homeWin.budBatText = b.single + "%";
+                    else if (l > 0 && r > 0) homeWin.budBatText = "L " + l + "% · R " + r + "%";
+                    else if (r > 0) homeWin.budBatText = "R " + r + "%";
+                    else if (l > 0) homeWin.budBatText = "L " + l + "%";
+                    else homeWin.budBatText = "--%";
+                    const st = d.states || {};
+                    homeWin.budGaming = !!st.gaming_onoff;
+                    homeWin.budAdaptive = !!st.adaptive_onoff;
+                    homeWin.budWear = !!st.wear_detection;
+                    homeWin.budLdac = !!st.ldac_onoff;
+                    if (st.anc_onoff) homeWin.budMode = "anc";
+                    else if (st.ht_onoff) homeWin.budMode = "transparency";
+                    else if (st.wind_noise_onoff) homeWin.budMode = "wind";
+                    else if (st.leisure_onoff) homeWin.budMode = "leisure";
+                    else homeWin.budMode = "normal";
+                    const bc = d.button_config || {};
+                    homeWin.budGestL = budGestLine(bc.left);
+                    homeWin.budGestR = budGestLine(bc.right);
+                    const pk = (d.senior_eq || {}).preset || "custom";
+                    homeWin.budEqKey = pk;
+                    let lbl = "Custom";
+                    for (let i = 0; i < homeWin.budEqPresets.length; i++)
+                        if (homeWin.budEqPresets[i].k === pk) lbl = homeWin.budEqPresets[i].l;
+                    homeWin.budEqLabel = lbl;
+                    homeWin.budsLoaded = true;
+                } catch (e) { }
+            }
+        }
+        onExited: code => { if (code !== 0 && !homeWin.budsLoaded) homeWin.budBatText = "not conn."; }
     }
 
     Process {
@@ -626,26 +713,31 @@ DropPanel {
                 }
             }
 
-            // Themes Tile (Uniform card color)
+            // Headphones (TOZO NC20) Tile (Uniform card color + green/muted status dot)
             Rectangle {
                 Layout.fillWidth: true; implicitHeight: 54; radius: 13
-                color: themesTM.containsMouse ? Theme.surfaceHover : Theme.surfaceTranslucent
+                color: budsTM.containsMouse ? Theme.surfaceHover : Theme.surfaceTranslucent
+                border.width: homeWin.budsExpanded ? 1 : 0; border.color: Theme.accent
                 Behavior on color { ColorAnimation { duration: 130 } }
 
                 RowLayout {
                     anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 10; spacing: 10
-                    Text { text: "󰸉"; font.family: Theme.fontFamily; font.pixelSize: 18; color: Theme.accent }
+                    Text { text: "󰋋"; font.family: Theme.fontFamily; font.pixelSize: 18; color: Theme.accent }
                     ColumnLayout {
                         Layout.fillWidth: true; spacing: 1
-                        Text { text: "Themes"; font.family: Theme.fontFamily; font.pixelSize: 11; font.bold: true; color: Theme.text }
-                        Text { text: Theme.name; font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.textMuted; elide: Text.ElideRight; Layout.fillWidth: true }
+                        RowLayout {
+                            spacing: 5
+                            Text { text: "Headphones"; font.family: Theme.fontFamily; font.pixelSize: 11; font.bold: true; color: Theme.text }
+                            Rectangle { width: 7; height: 7; radius: 4; color: homeWin.budsLoaded ? Theme.success : Theme.textMuted }
+                        }
+                        Text { text: "NC20 · " + homeWin.budBatText; font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.textMuted; elide: Text.ElideRight; Layout.fillWidth: true }
                     }
-                    Text { text: "󰅂"; font.family: Theme.fontFamily; font.pixelSize: 14; color: Theme.textMuted }
+                    Text { text: homeWin.budsExpanded ? "󰅃" : "󰅀"; font.family: Theme.fontFamily; font.pixelSize: 14; color: Theme.textMuted }
                 }
 
                 MouseArea {
-                    id: themesTM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                    onClicked: homeWin.openThemes()
+                    id: budsTM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    onClicked: homeWin.toggleDrawer("buds")
                 }
             }
 
@@ -888,6 +980,123 @@ DropPanel {
             }
         }
 
+        // === EXPANDED DRAWER: HEADPHONES (TOZO NC20) ===
+        Rectangle {
+            visible: homeWin.budsExpanded
+            Layout.fillWidth: true; implicitHeight: 268 + (homeWin.budEqOpen ? 132 : 0); radius: 13; color: Theme.surfaceTranslucent
+            Behavior on implicitHeight { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            ColumnLayout {
+                anchors.fill: parent; anchors.margins: 10; spacing: 8
+
+                // Header: name + exact battery + refresh
+                RowLayout {
+                    Layout.fillWidth: true; spacing: 8
+                    Text { text: "󰋋"; font.family: Theme.fontFamily; font.pixelSize: 15; color: Theme.accent }
+                    Text { text: "TOZO NC20"; font.family: Theme.fontFamily; font.pixelSize: 11; font.bold: true; color: Theme.text }
+                    Text { text: homeWin.budBatText; font.family: Theme.fontFamily; font.pixelSize: 10; font.bold: true; color: Theme.accent }
+                    Item { Layout.fillWidth: true }
+                    Rectangle {
+                        implicitWidth: 58; implicitHeight: 20; radius: 6; color: Theme.bgTranslucent
+                        Text { anchors.centerIn: parent; text: "Refresh"; font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.success }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: budsReadProc.running = true }
+                    }
+                }
+
+                // Listening mode: segmented pills (mutually exclusive on the buds)
+                Rectangle {
+                    Layout.fillWidth: true; implicitHeight: 30; radius: 9; color: Theme.bgTranslucent
+                    RowLayout {
+                        anchors.fill: parent; anchors.margins: 3; spacing: 3
+                        Repeater {
+                            model: [
+                                { k: "normal", l: "Off" }, { k: "anc", l: "ANC" },
+                                { k: "transparency", l: "Transp." }, { k: "wind", l: "Wind" },
+                                { k: "leisure", l: "Leisure" }
+                            ]
+                            delegate: Rectangle {
+                                required property var modelData
+                                Layout.fillWidth: true; Layout.fillHeight: true; radius: 7
+                                readonly property bool active: homeWin.budMode === modelData.k
+                                color: active ? Theme.accent : "transparent"
+                                Behavior on color { ColorAnimation { duration: 140 } }
+                                Text {
+                                    anchors.centerIn: parent; text: modelData.l
+                                    font.family: Theme.fontFamily; font.pixelSize: 9; font.bold: active
+                                    color: parent.active ? Theme.bg : Theme.textMuted
+                                }
+                                MouseArea {
+                                    id: modeM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: { if (!parent.active) homeWin.budsApply(["--set", "mode", modelData.k]); }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Toggles 2x2: Gaming / Adaptive / Wear / LDAC
+                GridLayout {
+                    Layout.fillWidth: true; columns: 2; columnSpacing: 8; rowSpacing: 8
+                    BudToggle { Layout.fillWidth: true; label: "Gaming"; on: homeWin.budGaming; setKey: "gaming"; onToggledOnOff: (key, nowOn) => homeWin.budsApply(["--set", key, nowOn ? "on" : "off"]) }
+                    BudToggle { Layout.fillWidth: true; label: "Adaptive ANC"; on: homeWin.budAdaptive; setKey: "adaptive"; onToggledOnOff: (key, nowOn) => homeWin.budsApply(["--set", key, nowOn ? "on" : "off"]) }
+                    BudToggle { Layout.fillWidth: true; label: "Wear detect"; on: homeWin.budWear; setKey: "wear"; onToggledOnOff: (key, nowOn) => homeWin.budsApply(["--set", key, nowOn ? "on" : "off"]) }
+                    BudToggle { Layout.fillWidth: true; label: "LDAC"; on: homeWin.budLdac; setKey: "ldac"; onToggledOnOff: (key, nowOn) => homeWin.budsApply(["--set", key, nowOn ? "on" : "off"]) }
+                }
+
+                // EQ preset dropdown
+                RowLayout {
+                    Layout.fillWidth: true; spacing: 8
+                    Text { text: "EQ"; font.family: Theme.fontFamily; font.pixelSize: 10; font.bold: true; color: Theme.textMuted; Layout.preferredWidth: 44 }
+                    Rectangle {
+                        Layout.fillWidth: true; implicitHeight: 28; radius: 8
+                        color: eqBtnM.containsMouse ? Theme.surfaceHover : Theme.bgTranslucent
+                        Behavior on color { ColorAnimation { duration: 130 } }
+                        RowLayout {
+                            anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 8
+                            Text { text: homeWin.budEqLabel; font.family: Theme.fontFamily; font.pixelSize: 10; color: Theme.text; Layout.fillWidth: true; elide: Text.ElideRight }
+                            Text { text: homeWin.budEqOpen ? "󰅃" : "󰅀"; font.family: Theme.fontFamily; font.pixelSize: 13; color: Theme.textMuted }
+                        }
+                        MouseArea { id: eqBtnM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: homeWin.budEqOpen = !homeWin.budEqOpen }
+                    }
+                }
+                Flickable {
+                    visible: homeWin.budEqOpen
+                    Layout.fillWidth: true; implicitHeight: 124
+                    contentHeight: eqList.implicitHeight; clip: true
+                    ColumnLayout {
+                        id: eqList
+                        width: parent.width; spacing: 4
+                        Repeater {
+                            model: homeWin.budEqPresets
+                            delegate: Rectangle {
+                                required property var modelData
+                                Layout.fillWidth: true; implicitHeight: 24; radius: 7
+                                color: homeWin.budEqKey === modelData.k ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.22) : Theme.bgTranslucent
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.margins: 10
+                                    text: (homeWin.budEqKey === modelData.k ? "● " : "○ ") + modelData.l
+                                    font.family: Theme.fontFamily; font.pixelSize: 10
+                                    color: homeWin.budEqKey === modelData.k ? Theme.accent : Theme.text
+                                }
+                                MouseArea {
+                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                    onClicked: { homeWin.budEqOpen = false; homeWin.budsApply(["--set", "eq_preset", modelData.k]); }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Touch gestures (read-only, from the buds)
+                ColumnLayout {
+                    visible: homeWin.budGestL !== ""
+                    Layout.fillWidth: true; spacing: 2
+                    Text { text: "Gestures — tap · double · triple · long"; font.family: Theme.fontFamily; font.pixelSize: 9; font.bold: true; color: Theme.textMuted }
+                    Text { text: "L: " + homeWin.budGestL; font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.textMuted; elide: Text.ElideRight; Layout.fillWidth: true }
+                    Text { text: "R: " + homeWin.budGestR; font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.textMuted; elide: Text.ElideRight; Layout.fillWidth: true }
+                }
+            }
+        }
+
         // === EXPANDED DRAWER: BLUETOOTH ===
         Rectangle {
             visible: homeWin.btExpanded
@@ -1075,3 +1284,5 @@ DropPanel {
         }
     }
 }
+
+

@@ -10,7 +10,9 @@ Protocol (from the official TOZO app, BleManagerImpl + DataEncoderImpl):
 Usage:
   tozo-nc20.py              full JSON report (battery, states, buttons, EQ, firmware)
   tozo-nc20.py --battery    battery JSON only (for the Quickshell battery panel)
-  tozo-nc20.py --set gaming on|off | --set anc on|off | --set wear on|off | --set ldac on|off
+  tozo-nc20.py --set gaming|anc|wear|ldac|adaptive on|off
+  tozo-nc20.py --set mode normal|anc|transparency|wind|leisure
+  tozo-nc20.py --set eq_preset <name>
 Emits one JSON object on stdout. Read-only by default.
 """
 import asyncio
@@ -58,7 +60,52 @@ SETS = {  # key -> cmdId in SET group (0x10)
     "anc": 4,
     "wear": 22,
     "ldac": 41,
+    "adaptive": 17,
 }
+MODE_BITS = {  # mode -> {cmdId: on/off} for anc(4), ht/transparency(5), wind(7), leisure(8)
+    "normal": {4: 0, 5: 0, 7: 0, 8: 0},
+    "anc": {4: 1, 5: 0, 7: 0, 8: 0},
+    "transparency": {4: 0, 5: 1, 7: 0, 8: 0},
+    "wind": {4: 0, 5: 0, 7: 1, 8: 0},
+    "leisure": {4: 0, 5: 0, 7: 0, 8: 1},
+}
+# Senior EQ presets: gains in dB per band (DeviceValueContainer in the TOZO app).
+EQ_FREQS = [20, 50, 100, 200, 400, 800, 1600, 3200, 6400, 12800]
+EQ_Q10 = [5, 6, 7, 8, 10, 12, 14, 16, 18, 20]  # Q x10
+EQ_PRESETS = {
+    "flat": ("Flat", [0.0] * 10),
+    "bass_boost": ("Bass Boost", [2.0, 2.0, 2.0, 2.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0]),
+    "bass": ("Bass", [-2.0, -2.0, -2.0, -1.0, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0]),
+    "classical": ("Classical", [2.0, 1.5, 1.5, 1.5, -2.0, -2.0, 0.0, 2.0, 3.0, 3.0]),
+    "dance": ("Dance", [1.0, 1.0, 1.0, -2.0, -1.0, 1.0, 2.0, 2.0, 1.0, -3.0]),
+    "jazz": ("Jazz", [1.0, 1.0, 2.0, 2.0, -2.0, -2.0, 0.0, 2.0, 3.0, 3.0]),
+    "vocal": ("Vocal", [-2.0, -2.0, -2.0, -2.0, 1.0, 1.0, 1.0, 1.0, 0.0, -3.0]),
+    "treble": ("Treble", [-1.5, -1.5, -1.5, -1.0, -1.0, -1.0, 1.0, 2.0, 3.0, 4.0]),
+    "rock": ("Rock", [1.5, 1.5, 1.5, 2.0, 2.0, 2.0, -1.0, -1.0, -2.0, 2.0]),
+    "pop": ("Pop", [-1.0, -1.0, 1.0, 3.0, 3.0, 1.0, 0.0, -1.0, -1.0, -3.0]),
+    "latin": ("Latin", [0.0, 0.0, 0.0, 0.0, -1.7, -1.7, -1.7, 0.0, 2.5, 4.2]),
+    # The user's current custom curve found on the device (800 Hz dip).
+    "custom_dip": ("Custom 800Hz −5", [0.0, 0.0, 0.0, 0.0, 0.0, -5.0, 0.0, 0.0, 0.0, 0.0]),
+}
+
+
+def senior_eq_payload(gains_db):
+    """App compileArray(): [save=1] + per band [freq LE16][gain int8 x10][Q x10]."""
+    out = bytearray([1])
+    for freq, gain, q10 in zip(EQ_FREQS, gains_db, EQ_Q10):
+        out += int(freq).to_bytes(2, "little")
+        out.append(max(-128, min(127, round(gain * 10))) & 0xFF)
+        out.append(q10 & 0xFF)
+    return bytes(out)
+
+
+def match_eq_preset(bands):
+    """Return preset key whose gains match the device bands, else 'custom'."""
+    gains = [b["gain_db"] for b in bands]
+    for key, (_label, preset) in EQ_PRESETS.items():
+        if all(abs(a - b) < 0.051 for a, b in zip(gains, preset)):
+            return key
+    return "custom"
 TOUCH_VALUE = {
     0: "DISABLE", 1: "PLAY/PAUSE", 2: "FORWARD", 3: "BACKWARD", 4: "WAKE_ASSISTANT",
     5: "VOLUME_UP", 6: "VOLUME_DOWN", 7: "GAMING_MODE", 8: "ANC", 9: "TRANSPARENCY",
@@ -141,16 +188,32 @@ class Tozo:
         await self._call(self.notify_path, "StartNotify")
         await asyncio.sleep(0.4)
 
-    async def transact(self, group, cmd_id, payload=(), wait=2.0):
+    async def transact(self, group, cmd_id, payload=(), wait=2.5):
+        """Write frame and wait for the response *with matching cmd id*.
+
+        The buds spontaneously push full state dumps ({0,x} for many commands)
+        and change-notifications ({32,x}); matching by cmd id prevents a dump
+        frame from being misattributed to the command we just sent.
+        """
         while not self.queue.empty():
             self.queue.get_nowait()
         await self._call(self.write_path, "WriteValue", frame(group, cmd_id, payload),
                          {"type": Variant("s", "command")}, sig="aya{sv}")
-        try:
-            raw = await asyncio.wait_for(self.queue.get(), timeout=wait)
-        except asyncio.TimeoutError:
-            return None
-        return parse_response(raw)
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + wait
+        while True:
+            remaining = deadline - loop.time()
+            if remaining <= 0:
+                return None
+            try:
+                raw = await asyncio.wait_for(self.queue.get(), timeout=remaining)
+            except asyncio.TimeoutError:
+                return None
+            if len(raw) >= 2 and raw[0] == group and raw[1] == cmd_id:
+                parsed = parse_response(raw)
+                if parsed is not None:
+                    return parsed
+            # duplicate / dump / push frame for another command: keep waiting
 
     async def close(self):
         try:
@@ -209,7 +272,7 @@ async def read_all(t):
                     "gain_db": gain_raw / 10,
                     "q": payload[i + 3] / 10,
                 })
-            out["senior_eq"] = {"bands": bands, "payload_hex": payload.hex(' ')}
+            out["senior_eq"] = {"bands": bands, "payload_hex": payload.hex(' '), "preset": match_eq_preset(bands)}
         elif key == "firmware":
             fw = {"payload": list(payload), "payload_hex": payload.hex(' ')}
             if len(payload) == 6:
@@ -231,18 +294,44 @@ async def read_all(t):
     return out
 
 
+GET_BY_KEY = {"gaming": 6, "anc": 4, "wear": 22, "ldac": 41, "adaptive": 17}
+
+
 async def main():
     args = sys.argv[1:]
     t = Tozo()
     await t.connect()
     try:
+        if args[:1] == ["--set"] and len(args) == 3 and args[1] == "mode" and args[2] in MODE_BITS:
+            bits = MODE_BITS[args[2]]
+            acks = {}
+            for cmd_id in sorted(bits, key=lambda c: bits[c]):  # offs first, target on last
+                acks[cmd_id] = await t.transact(0x10, cmd_id, [bits[cmd_id]])
+            verified = {}
+            for cmd_id in (4, 5, 7, 8):
+                p = await t.transact(0x00, cmd_id)
+                verified[cmd_id] = bool(p[0]) if p else None
+            print(json.dumps({"set": "mode", "value": args[2],
+                              "acks": {str(k): (list(v) if v is not None else None) for k, v in acks.items()},
+                              "verified_bits": verified}))
+            return
+        if args[:1] == ["--set"] and len(args) == 3 and args[1] == "eq_preset" and args[2] in EQ_PRESETS:
+            _label, gains = EQ_PRESETS[args[2]]
+            ack = await t.transact(0x10, 24, senior_eq_payload(gains))
+            after = await t.transact(0x00, 24)
+            after_gains = None
+            if after and len(after) == 40:
+                after_gains = [((after[i + 2] - 256) if after[i + 2] > 127 else after[i + 2]) / 10
+                               for i in range(0, 40, 4)]
+            ok = after_gains is not None and all(abs(a - b) < 0.051 for a, b in zip(after_gains, gains))
+            print(json.dumps({"set": "eq_preset", "value": args[2],
+                              "ack_payload": list(ack) if ack is not None else None,
+                              "verified_gains": after_gains, "verified": ok}))
+            return
         if args[:1] == ["--set"] and len(args) == 3 and args[1] in SETS:
             key, val = args[1], 1 if args[2] == "on" else 0
             resp = await t.transact(0x10, SETS[key], [val])
-            state_key = {"gaming": "gaming_onoff", "anc": "anc_onoff",
-                         "wear": "wear_detection", "ldac": "ldac_onoff"}[key]
-            after = await t.transact(0x00, {"gaming_onoff": 6, "anc_onoff": 4,
-                                            "wear_detection": 22, "ldac_onoff": 41}[state_key])
+            after = await t.transact(0x00, GET_BY_KEY[key])
             print(json.dumps({"set": key, "value": bool(val),
                               "ack_payload": list(resp) if resp is not None else None,
                               "verified": (bool(after[0]) if after else None)}))
@@ -250,6 +339,8 @@ async def main():
         info = await read_all(t)
         if args[:1] == ["--battery"]:
             print(json.dumps({"battery": info.get("battery"), "conn_status": info.get("conn_status")}))
+        elif "--compact" in args:
+            print(json.dumps(info))
         else:
             print(json.dumps(info, indent=1))
     finally:

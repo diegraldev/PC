@@ -2,6 +2,7 @@ singleton Theme 1.0 Theme.qml
 singleton NiriState 1.0 NiriState.qml
 DropPanel 1.0 DropPanel.qml
 ThemedSlider 1.0 ThemedSlider.qml
+BudToggle 1.0 BudToggle.qml
 Bar 1.0 Bar.qml
 CalendarPopup 1.0 CalendarPopup.qml
 BatteryPanel 1.0 BatteryPanel.qml
