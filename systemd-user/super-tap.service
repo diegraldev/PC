@@ -4,7 +4,7 @@ PartOf=graphical-session.target
 After=graphical-session.target quickshell.service
 
 [Service]
-ExecStart=/home/diegral/.local/bin/super-tap.py
+ExecStart=/home/diegral/.local/bin/super-tap
 Restart=on-failure
 RestartSec=2
 
