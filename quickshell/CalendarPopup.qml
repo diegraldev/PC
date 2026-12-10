@@ -88,12 +88,12 @@ DropPanel {
     // within each lane, one shared speed per lane. At most one icon per
     // lane can be off-card at a time, so >= 3 are always visible (one per
     // lane) and lanes never collide. Verified by simulation (100 min).
-    readonly property var wxPhases: [0.0, 0.5, 0.21, 0.71, 0.43, 0.93]
-    readonly property var wxScales: [0.80, 0.66, 0.72, 0.60, 0.78, 0.64]
-    readonly property var wxLaneSpeeds: [14, 19, 11]
-    readonly property var wxLaneY: [0.14, 0.44, 0.74]
-    readonly property var wxBobAmp: [5, 6, 5]
-    readonly property var wxBobFreq: [0.8, 0.6, 1.0]
+    readonly property var wxPhases: [0.0, 0.5, 0.31, 0.81, 0.57, 0.07, 0.82, 0.32]
+    readonly property var wxScales: [0.78, 0.64, 0.70, 0.58, 0.75, 0.62, 0.68, 0.76]
+    readonly property var wxLaneSpeeds: [12, 18, 9, 16]
+    readonly property var wxLaneY: [0.10, 0.37, 0.63, 0.89]
+    readonly property var wxBobAmp: [3, 4, 3, 4]
+    readonly property var wxBobFreq: [0.8, 0.55, 1.0, 0.7]
 
     function wxSlug() {
         const c = wxCategory(wxCode);
@@ -266,10 +266,10 @@ DropPanel {
             clip: true
 
             Repeater {
-                model: 6
+                model: 8
                 delegate: AnimatedImage {
                     required property int index
-                    width: 92 * calWin.wxScales[index]
+                    width: 84 * calWin.wxScales[index]
                     height: width
                     fillMode: Image.PreserveAspectFit
                     smooth: true
