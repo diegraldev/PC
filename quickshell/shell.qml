@@ -59,6 +59,7 @@ ShellRoot {
         function session() { closeAll("session"); sessionMenu.open = !sessionMenu.open; }
         function hub() { closeAll("home"); home.open = !home.open; }
         function monitor() { closeAll("monitor"); monitor.open = !monitor.open; }
+        function calendar() { closeAll("calendar"); calendar.open = !calendar.open; }
         function themes() { closeAll("themes"); wallCarousel.open = !wallCarousel.open; }
         function media() { closeAll("media"); media.open = !media.open; }
         function ai() { closeAll("ai"); ai.open = !ai.open; }

@@ -2,13 +2,12 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
-import Quickshell.Services.UPower
 
 DropPanel {
     id: calWin
 
     panelWidth: 300
-    panelHeight: 360
+    panelHeight: 384
     alignCenter: true
 
     property int viewYear: new Date().getFullYear()
@@ -26,8 +25,7 @@ DropPanel {
         viewMonth = today.getMonth();
         page = 0;
         fetchWeather();
-        ramProc.running = true;
-        volProc.running = true;
+        todayTick = new Date();
     }
 
     function goMonth(dir) {
@@ -48,7 +46,6 @@ DropPanel {
 
     readonly property var monthNames: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
     readonly property var dayNames: ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
-    readonly property var dayShort: ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"]
 
     function buildDays(year, month) {
         const first = new Date(year, month, 1);
@@ -70,7 +67,8 @@ DropPanel {
     property int wxCode: -1
     property int wxHum: 0
     property real wxWind: 0
-    property var wxDaily: []
+    property int wxMax: 0
+    property int wxMin: 0
 
     function wxLabel(code) {
         if (code === 0) return "Despejado";
@@ -99,12 +97,6 @@ DropPanel {
         return "☁";
     }
 
-    function dayShortOf(dateStr) {
-        const p = String(dateStr || "").split("-");
-        if (p.length !== 3) return "";
-        return dayShort[new Date(parseInt(p[0]), parseInt(p[1]) - 1, parseInt(p[2])).getDay()];
-    }
-
     function fetchWeather() {
         if (weatherProc.running) return;
         wxState = "loading";
@@ -114,7 +106,7 @@ DropPanel {
     Process {
         id: weatherProc
         command: ["curl", "-s", "-m", "10",
-            "https://api.open-meteo.com/v1/forecast?latitude=-2.17&longitude=-79.90&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=America%2FGuayaquil&forecast_days=5"]
+            "https://api.open-meteo.com/v1/forecast?latitude=-2.17&longitude=-79.90&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min&timezone=America%2FGuayaquil&forecast_days=1"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -125,18 +117,9 @@ DropPanel {
                     calWin.wxHum = Math.round(Number(c.relative_humidity_2m) || 0);
                     calWin.wxWind = Math.round(Number(c.wind_speed_10m) || 0);
                     const dd = d.daily || {};
-                    const out = [];
-                    const days = dd.time || [];
-                    for (let i = 0; i < days.length; i++) {
-                        out.push({
-                            day: calWin.dayShortOf(days[i]),
-                            code: Number((dd.weather_code || [])[i]),
-                            max: Math.round(Number((dd.temperature_2m_max || [])[i])),
-                            min: Math.round(Number((dd.temperature_2m_min || [])[i]))
-                        });
-                    }
-                    calWin.wxDaily = out;
-                    calWin.wxState = out.length ? "ready" : "error";
+                    calWin.wxMax = Math.round(Number((dd.temperature_2m_max || [0])[0]) || 0);
+                    calWin.wxMin = Math.round(Number((dd.temperature_2m_min || [0])[0]) || 0);
+                    calWin.wxState = c.temperature_2m !== undefined ? "ready" : "error";
                 } catch (e) {
                     calWin.wxState = "error";
                 }
@@ -154,45 +137,90 @@ DropPanel {
         onTriggered: calWin.fetchWeather()
     }
 
+    // ---- Pomodoro (sigue corriendo con el panel cerrado; avisa al terminar) ----
+    readonly property int pomoTotal: 1500
+    property int pomoLeftSec: pomoTotal
+    property bool pomoRunning: false
+    property real pomoEndsAt: 0
+
+    function fmtPomo(sec) {
+        const m = Math.floor(sec / 60);
+        const s = sec % 60;
+        return m + ":" + String(s).padStart(2, "0");
+    }
+
+    function pomoToggle() {
+        if (pomoRunning) {
+            pomoRunning = false;
+        } else {
+            if (pomoLeftSec <= 0) pomoLeftSec = pomoTotal;
+            pomoEndsAt = Date.now() + pomoLeftSec * 1000;
+            pomoRunning = true;
+        }
+    }
+
     Timer {
-        interval: 30000
-        running: calWin.open && calWin.page === 1
+        interval: 1000
+        running: calWin.pomoRunning
         repeat: true
-        onTriggered: { ramProc.running = true; volProc.running = true; }
-    }
-
-    // ---- Hoy stats ----
-    readonly property var bat: UPower.displayDevice
-    readonly property int batPct: bat && bat.ready ? Math.round(bat.percentage * 100) : 100
-    readonly property bool batCharging: bat && bat.ready && (bat.state === UPowerDeviceState.Charging || bat.state === UPowerDeviceState.FullyCharged)
-
-    property int ramPct: 0
-    property int volPct: 0
-    property bool volMuted: false
-
-    Process {
-        id: ramProc
-        command: ["bash", "-c", "awk '/MemTotal/{t=$2} /MemAvailable/{a=$2} END{if(t>0) printf \"%d\", (t-a)*100/t; else print 0}' /proc/meminfo"]
-        stdout: SplitParser {
-            onRead: line => {
-                const v = parseInt(line.trim());
-                if (!isNaN(v)) calWin.ramPct = v;
+        onTriggered: {
+            calWin.pomoLeftSec = Math.max(0, Math.round((calWin.pomoEndsAt - Date.now()) / 1000));
+            if (calWin.pomoLeftSec <= 0) {
+                calWin.pomoRunning = false;
+                Quickshell.execDetached(["bash", "-c",
+                    "pw-play /usr/share/sounds/freedesktop/stereo/message.oga >/dev/null 2>&1 & " +
+                    "notify-send -a Pomodoro 'Tiempo cumplido' 'Tómate una pausa' >/dev/null 2>&1 || true"]);
             }
         }
     }
 
-    Process {
-        id: volProc
-        command: ["bash", "-c", "wpctl get-volume @DEFAULT_AUDIO_SINK@"]
-        stdout: SplitParser {
-            onRead: line => {
-                const m = line.match(/Volume:\s*([0-9.]+)/);
-                if (m) {
-                    calWin.volPct = Math.round(parseFloat(m[1]) * 100);
-                    calWin.volMuted = line.indexOf("MUTED") !== -1;
-                }
-            }
-        }
+    // ---- Hoy: frase del día, cuenta al finde y progreso del mes ----
+    property var todayTick: new Date()
+
+    Timer {
+        interval: 60000
+        running: calWin.open
+        repeat: true
+        onTriggered: calWin.todayTick = new Date()
+    }
+
+    readonly property var quotes: [
+        "La mejor manera de predecir el futuro es crearlo.",
+        "Hecho es mejor que perfecto.",
+        "Un día a la vez, un commit a la vez.",
+        "La disciplina es el puente entre las metas y los logros.",
+        "La constancia vence al talento cuando el talento no trabaja.",
+        "Primero lo difícil, después lo demás.",
+        "El código que no existe no tiene bugs.",
+        "Pequeños avances todos los días suman.",
+        "No cuentes los días, haz que los días cuenten.",
+        "La práctica convierte lo imposible en rutina.",
+        "Menos interrupciones, más terminado.",
+        "Si funciona y se entiende, está bien hecho.",
+        "El descanso también es parte del progreso.",
+        "Hoy es un buen día para cerrar ese PR."
+    ]
+
+    function dayOfYear(d) {
+        const start = new Date(d.getFullYear(), 0, 0);
+        return Math.floor((d - start) / 86400000);
+    }
+
+    function quoteOfDay() {
+        return quotes[dayOfYear(todayTick) % quotes.length];
+    }
+
+    function weekendIn() {
+        const dow = todayTick.getDay(); // 0 dom ... 6 sáb
+        if (dow === 0) return "Domingo: recarga total";
+        if (dow === 6) return "¡Es sábado!";
+        const diff = 6 - dow;
+        return "Finde en " + diff + (diff === 1 ? " día" : " días");
+    }
+
+    function monthProgress() {
+        const total = new Date(todayTick.getFullYear(), todayTick.getMonth() + 1, 0).getDate();
+        return { day: todayTick.getDate(), total: total, pct: Math.round(todayTick.getDate() / total * 100) };
     }
 
     ColumnLayout {
@@ -287,7 +315,7 @@ DropPanel {
                     }
                 }
 
-                // === PAGE 1: CLIMA + HOY ===
+                // === PAGE 1: CLIMA + POMODORO + HOY ===
                 ColumnLayout {
                     width: calPages.parent.width
                     height: calPages.parent.height
@@ -323,7 +351,7 @@ DropPanel {
                                     }
                                     Text {
                                         visible: calWin.wxState === "ready"
-                                        text: "Humedad " + calWin.wxHum + "% · Viento " + calWin.wxWind + " km/h"
+                                        text: calWin.wxMin + "° / " + calWin.wxMax + "° · Humedad " + calWin.wxHum + "% · Viento " + calWin.wxWind + " km/h"
                                         font.family: Theme.fontFamily; font.pixelSize: 10; color: Theme.textMuted
                                     }
                                 }
@@ -331,45 +359,103 @@ DropPanel {
                         }
                     }
 
-                    Repeater {
-                        model: calWin.wxDaily
-                        delegate: RowLayout {
-                            required property var modelData
-                            Layout.fillWidth: true; spacing: 8
-                            Text { text: modelData.day; font.family: Theme.fontFamily; font.pixelSize: 11; font.bold: true; color: Theme.text; Layout.preferredWidth: 38 }
-                            Text { text: calWin.wxGlyph(modelData.code); font.pixelSize: 13; color: Theme.accent2; Layout.preferredWidth: 20; horizontalAlignment: Text.AlignHCenter }
-                            Text { Layout.fillWidth: true; elide: Text.ElideRight; text: calWin.wxLabel(modelData.code); font.family: Theme.fontFamily; font.pixelSize: 11; color: Theme.textMuted }
-                            Text { text: modelData.min + "°"; font.family: "Geist Mono"; font.pixelSize: 11; color: Theme.textMuted }
-                            Text { text: modelData.max + "°"; font.family: "Geist Mono"; font.pixelSize: 11; font.bold: true; color: Theme.accent; Layout.preferredWidth: 34; horizontalAlignment: Text.AlignRight }
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: pomoCol.implicitHeight + 20
+                        radius: 14; color: Theme.surfaceTranslucent
+
+                        ColumnLayout {
+                            id: pomoCol
+                            anchors.fill: parent; anchors.margins: 10; spacing: 4
+
+                            RowLayout {
+                                Layout.fillWidth: true; spacing: 8
+                                ColumnLayout {
+                                    spacing: 0
+                                    Text { text: "POMODORO · 25 MIN"; font.family: Theme.fontFamily; font.pixelSize: 9; font.bold: true; color: Theme.textMuted }
+                                    Text { text: calWin.fmtPomo(calWin.pomoLeftSec); font.family: "Geist Mono"; font.pixelSize: 18; font.bold: true; color: calWin.pomoRunning ? Theme.accent : Theme.text }
+                                }
+                                Item { Layout.fillWidth: true }
+                                Rectangle {
+                                    implicitWidth: 64; implicitHeight: 24; radius: 8
+                                    color: pomoBtnM.containsMouse ? Theme.surfaceHover : Theme.surfaceTranslucent
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: calWin.pomoRunning ? "PAUSA" : "INICIAR"
+                                        font.family: Theme.fontFamily; font.pixelSize: 10; font.bold: true; color: Theme.accent
+                                    }
+                                    MouseArea {
+                                        id: pomoBtnM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                        onClicked: calWin.pomoToggle()
+                                    }
+                                }
+                                Rectangle {
+                                    implicitWidth: 24; implicitHeight: 24; radius: 8
+                                    color: pomoResetM.containsMouse ? Theme.surfaceHover : Theme.surfaceTranslucent
+                                    Text { anchors.centerIn: parent; text: "↺"; font.family: Theme.fontFamily; font.pixelSize: 12; color: Theme.textMuted }
+                                    MouseArea {
+                                        id: pomoResetM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                        onClicked: { calWin.pomoRunning = false; calWin.pomoLeftSec = calWin.pomoTotal; }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true; height: 5; radius: 3; color: Theme.bgTranslucent
+                                Rectangle {
+                                    height: parent.height; radius: 3
+                                    width: parent.width * Math.min(1, Math.max(0, 1 - calWin.pomoLeftSec / calWin.pomoTotal))
+                                    color: calWin.pomoRunning ? Theme.accent : Theme.accent2
+                                    Behavior on width { NumberAnimation { duration: 300 } }
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: hoyCol.implicitHeight + 20
+                        radius: 14; color: Theme.surfaceTranslucent
+
+                        ColumnLayout {
+                            id: hoyCol
+                            anchors.fill: parent; anchors.margins: 10; spacing: 4
+
+                            Text { text: "HOY"; font.family: Theme.fontFamily; font.pixelSize: 9; font.bold: true; color: Theme.textMuted }
+
+                            Text {
+                                Layout.fillWidth: true
+                                wrapMode: Text.WordWrap
+                                text: { calWin.todayTick; return "“" + calWin.quoteOfDay() + "”"; }
+                                font.family: Theme.fontFamily; font.pixelSize: 12; font.italic: true; color: Theme.text
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true; spacing: 8
+                                Text {
+                                    text: { calWin.todayTick; return calWin.weekendIn(); }
+                                    font.family: Theme.fontFamily; font.pixelSize: 11; font.bold: true; color: Theme.accent
+                                }
+                                Item { Layout.fillWidth: true }
+                                Text {
+                                    text: { calWin.todayTick; const p = calWin.monthProgress(); return "Día " + p.day + " de " + p.total + " · " + p.pct + "%"; }
+                                    font.family: "Geist Mono"; font.pixelSize: 10; color: Theme.textMuted
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true; height: 5; radius: 3; color: Theme.bgTranslucent
+                                Rectangle {
+                                    height: parent.height; radius: 3
+                                    width: parent.width * Math.min(1, Math.max(0, ({ calWin.todayTick; return calWin.monthProgress().pct / 100; })))
+                                    color: Theme.accent2
+                                    Behavior on width { NumberAnimation { duration: 300 } }
+                                }
+                            }
                         }
                     }
 
                     Item { Layout.fillHeight: true }
-
-                    Rectangle {
-                        Layout.fillWidth: true
-                        implicitHeight: 52
-                        radius: 14; color: Theme.surfaceTranslucent
-
-                        RowLayout {
-                            anchors.fill: parent; anchors.margins: 10; spacing: 10
-                            ColumnLayout {
-                                Layout.fillWidth: true; spacing: 1
-                                Text { text: "BATERÍA"; font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.textMuted }
-                                Text { text: calWin.batPct + "%" + (calWin.batCharging ? " ⚡" : ""); font.family: "Geist Mono"; font.pixelSize: 15; font.bold: true; color: Theme.text }
-                            }
-                            ColumnLayout {
-                                Layout.fillWidth: true; spacing: 1
-                                Text { text: "RAM"; font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.textMuted }
-                                Text { text: calWin.ramPct + "%"; font.family: "Geist Mono"; font.pixelSize: 15; font.bold: true; color: Theme.text }
-                            }
-                            ColumnLayout {
-                                Layout.fillWidth: true; spacing: 1
-                                Text { text: "VOLUMEN"; font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.textMuted }
-                                Text { text: calWin.volMuted ? "MUTE" : (calWin.volPct + "%"); font.family: "Geist Mono"; font.pixelSize: 15; font.bold: true; color: calWin.volMuted ? Theme.danger : Theme.text }
-                            }
-                        }
-                    }
                 }
             }
         }
