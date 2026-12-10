@@ -129,6 +129,7 @@ def main():
     pos_valid_x = False
     pos_valid_y = False
     slot_up_since = None  # when slot0 tracking last went to "up" mid-touch
+    btn_up_since = None   # when BTN_TOUCH last went to "up" mid-touch
     start_x = 0.5
     start_y = 0.5
     last_step_y = 0.5
@@ -138,7 +139,7 @@ def main():
     touch_start_time = 0.0
 
     def handle_touch_up(now):
-        nonlocal touching, zone, last_top_tap, pos_valid_x, pos_valid_y, slot_up_since
+        nonlocal touching, zone, last_top_tap, pos_valid_x, pos_valid_y, slot_up_since, btn_up_since
         if not touching:
             return
         if zone == "top" and not top_fired:
@@ -155,10 +156,11 @@ def main():
         pos_valid_x = False
         pos_valid_y = False
         slot_up_since = None
+        btn_up_since = None
 
     def begin_touch(now):
         nonlocal touching, touch_start_time, start_x, start_y, last_step_y
-        nonlocal top_fired, zone, pos_valid_x, pos_valid_y, slot_up_since
+        nonlocal top_fired, zone, pos_valid_x, pos_valid_y, slot_up_since, btn_up_since
         touching = True
         touch_start_time = now
         start_x = cur_x
@@ -169,6 +171,7 @@ def main():
         pos_valid_x = False
         pos_valid_y = False
         slot_up_since = None
+        btn_up_since = None
 
     def close_all():
         for fd in [tp_fd] + list(kbd_fds) + list(mouse_fds):
@@ -264,11 +267,17 @@ def main():
                             pos_valid_y = True
 
                 elif etype == EV_KEY and code == BTN_TOUCH:
+                    was_btn = btn_touch
                     btn_touch = (val == 1)
-                    if val == 1 and not touching:
-                        begin_touch(now)
-                    elif val == 0 and touching and not slot_touch.get(0, False):
-                        handle_touch_up(now)
+                    if val == 1:
+                        btn_up_since = None
+                        if not touching:
+                            begin_touch(now)
+                    elif val == 0 and touching:
+                        if was_btn and btn_up_since is None:
+                            btn_up_since = now
+                        if not slot_touch.get(0, False):
+                            handle_touch_up(now)
 
                 elif etype == EV_SYN:
                     if code == 4:  # SYN_DROPPED: events were lost, resync state
@@ -288,6 +297,10 @@ def main():
                         continue
                     if slot_up_since is not None and now - slot_up_since > 1.5:
                         log("force touch-up (watchdog: slot0 up >1.5s, BTN_TOUCH stuck)")
+                        handle_touch_up(now)
+                        continue
+                    if btn_up_since is not None and now - btn_up_since > 1.5:
+                        log("force touch-up (watchdog: BTN_TOUCH up >1.5s, tracking stuck)")
                         handle_touch_up(now)
                         continue
                     if now - touch_start_time > 20.0:
