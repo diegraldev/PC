@@ -8,7 +8,7 @@ DropPanel {
     id: batWin
 
     panelWidth: 336
-    panelHeight: 332
+    panelHeight: 408
     alignLeft: true
     leftOffset: 10
 
@@ -25,7 +25,30 @@ DropPanel {
     readonly property real batRate: bat && bat.ready ? Math.abs(bat.changeRate) : 0
     readonly property bool batCharging: bat && bat.ready && (bat.state === UPowerDeviceState.Charging || bat.state === UPowerDeviceState.FullyCharged)
 
-    onOpenChanged: if (open) infoProc.running = true
+    property string budText: "TOZO NC20 · …"
+
+    onOpenChanged: if (open) { infoProc.running = true; budsProc.running = true; }
+
+    Process {
+        id: budsProc
+        command: ["python3", Quickshell.env("HOME") + "/.config/quickshell/tozo-nc20.py", "--battery"]
+        stdout: SplitParser {
+            onRead: line => {
+                try {
+                    const d = JSON.parse(line.trim());
+                    const b = d.battery;
+                    if (!b) { batWin.budText = "TOZO NC20 · not connected"; return; }
+                    if (b.single !== undefined) { batWin.budText = "TOZO NC20 · " + b.single + "%"; return; }
+                    const l = b.left || 0, r = b.right || 0;
+                    if (l > 0 && r > 0) batWin.budText = "TOZO NC20 · L " + l + "% · R " + r + "%";
+                    else if (r > 0) batWin.budText = "TOZO NC20 · R " + r + "%";
+                    else if (l > 0) batWin.budText = "TOZO NC20 · L " + l + "%";
+                    else batWin.budText = "TOZO NC20 · --%";
+                } catch (e) { batWin.budText = "TOZO NC20 · --%"; }
+            }
+        }
+        onExited: code => { if (code !== 0) batWin.budText = "TOZO NC20 · --%"; }
+    }
 
     Process {
         id: infoProc
@@ -103,6 +126,33 @@ DropPanel {
                             Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
                         }
                     }
+                }
+            }
+        }
+
+        // === TOZO NC20 EARBUDS (exact battery via vendor GATT protocol) ===
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: 52
+            radius: 14
+            color: Theme.surfaceTranslucent
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.margins: 14
+                spacing: 10
+                Text {
+                    text: "󰋋"
+                    font.family: Theme.fontFamily; font.pixelSize: 18; color: Theme.accent
+                }
+                Text {
+                    text: batWin.budText
+                    font.family: Theme.fontFamily; font.pixelSize: 12; font.bold: true; color: Theme.text
+                }
+                Item { Layout.fillWidth: true }
+                Text {
+                    text: "exact"
+                    font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.textMuted
                 }
             }
         }
