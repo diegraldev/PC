@@ -26,14 +26,15 @@ Singleton {
         onTriggered: niriStream.running = true
     }
 
-    // Watch Hex PTT log for live dictation indicator + Hex-reactive RGB blackout & restore!
+    // Watch Hex PTT journal for live dictation indicator + Hex-reactive RGB blackout & restore!
+    // (hex-ptt Rust logs to journald only; the old ptt.log tail feed died with the Python version.)
     Process {
         id: hexWatcher
-        command: ["tail", "-Fn", "1", Quickshell.env("HOME") + "/.local/share/hex/ptt.log"]
+        command: ["journalctl", "--user", "-u", "hex-ptt.service", "-f", "-n", "0", "-o", "cat", "--no-pager"]
         running: true
         stdout: SplitParser {
             onRead: line => {
-                if (line.indexOf("Starting dictation") !== -1 || line.indexOf("-> start") !== -1) {
+                if (line.indexOf("hex dictation start") !== -1) {
                     if (!root.hexActive) {
                         root.hexActive = true;
                         // Turn keyboard & mouse RGB OFF while holding push-to-talk
@@ -42,7 +43,7 @@ Singleton {
                             "printf '0' > /sys/class/leds/razer::logo_backlight/brightness 2>/dev/null || true"
                         ]);
                     }
-                } else if (line.indexOf("Stopping dictation") !== -1 || line.indexOf("-> stop") !== -1) {
+                } else if (line.indexOf("hex dictation stop") !== -1) {
                     if (root.hexActive) {
                         root.hexActive = false;
                         // Restore saved RGB profile immediately on release

@@ -1,0 +1,12 @@
+[Unit]
+Description=Clip Queue watcher (paste copies in order with Ctrl+V Ctrl+V)
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/clip-queue watch
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

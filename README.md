@@ -71,6 +71,10 @@ Real control of the buds over BLE GATT vendor protocol — no phone app needed.
 
 ---
 
+## Clip Queue (`scripts/clip-queue-rs/`)
+
+Purely event-driven paste queue: consecutive copies (text or screenshots, in any mix) accumulate into a queue, then `Ctrl+V` `Ctrl+V` `Ctrl+V` pastes them in order. Single Rust daemon (`wayland-client` + `wlr-data-control`, ~3–5 MB RSS, 0% CPU idle): watches selection events directly with exact private-MIME self-recognition, uses non-blocking pipe I/O for multi-MB screenshots, stores payloads on disk to keep idle heap usage near zero, ignores background clipboard managers (`cliphist`), and starts a fresh burst after a 15s idle gap. The Clipboard panel shows a "ráfaga ×N" badge and masks secret-looking previews (tokens/keys) as `abcd••••••••••`.
+
 ## Repository Layout
 
 ```text

@@ -8,7 +8,8 @@ PanelWindow {
     id: clipWin
 
     property bool open: false
-    visible: open
+    property bool _shown: false
+    visible: _shown
 
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.exclusionMode: ExclusionMode.Ignore
@@ -28,17 +29,69 @@ PanelWindow {
     property real popupX: -1
     property real popupY: -1
     property bool positioned: false
+    property int queueLeft: 0
+
+    // True when a text preview looks like a key/token/password (preview gets blurred only).
+    function looksSecret(s) {
+        if (!s) return false;
+        if (/-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(s)) return true;
+        if (/\b(?:sk-(?:proj-|ant-)?|ghp_|gho_|ghu_|ghs_|ghr_|github_pat_|xox[baprs]-|AIza[0-9A-Za-z_-]{10,})/.test(s)) return true;
+        if (/\bAKIA[0-9A-Z]{16}\b/.test(s)) return true;
+        if (/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{5,}/.test(s)) return true;
+        if (/\bBearer\s+[A-Za-z0-9._-]{10,}/.test(s)) return true;
+        if (/(?:password|passwd|pwd|api[_-]?key|apikey|secret|access[_-]?key|token)\s*[:=]\s*\S{4,}/i.test(s)) return true;
+        const toks = s.match(/[^\s]{40,}/g) || [];
+        for (const t of toks) {
+            if (/[0-9]/.test(t) && /[a-z]/.test(t) && /[A-Z]/.test(t) && t.indexOf("://") === -1) return true;
+        }
+        return false;
+    }
+
+    function maskToken(tok) {
+        return tok.length > 4 ? tok.slice(0, 4) + "•".repeat(10) : tok;
+    }
+
+    // Password-style mask: first 4 chars + dots, only over the secret-looking part.
+    function maskSecrets(s) {
+        let out = s;
+        out = out.replace(/(Bearer\s+)(\S{10,})/gi, (m, p1, p2) => p1 + clipWin.maskToken(p2));
+        out = out.replace(/((?:password|passwd|pwd|api[_-]?key|apikey|secret|access[_-]?key|token)\s*[:=]\s*)(\S{4,})/gi, (m, p1, p2) => p1 + clipWin.maskToken(p2));
+        out = out.replace(/\b(?:sk-(?:proj-|ant-)?|ghp_|gho_|ghu_|ghs_|ghr_|github_pat_|xox[baprs]-|AIza)[A-Za-z0-9_\-]{8,}\b/g, t => clipWin.maskToken(t));
+        out = out.replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{5,}\b/g, t => clipWin.maskToken(t));
+        out = out.replace(/\bAKIA[0-9A-Z]{16}\b/g, t => clipWin.maskToken(t));
+        out = out.replace(/[^\s]{40,}/g, t => (t.indexOf("://") === -1 && /[0-9]/.test(t) && /[a-z]/.test(t) && /[A-Z]/.test(t)) ? clipWin.maskToken(t) : t);
+        return out;
+    }
+
+    Process {
+        id: queueProc
+        command: ["clip-queue", "status"]
+        stdout: SplitParser {
+            onRead: line => {
+                const p = line.trim().split(/\s+/);
+                clipWin.queueLeft = parseInt(p[0]) || 0;
+            }
+        }
+    }
 
     readonly property int cardW: 440
     readonly property int cardH: 470
 
+    Timer { id: clipCloseT; interval: Theme.durationSpatial + 30; onTriggered: clipWin._shown = false }
+
     onOpenChanged: {
         if (open) {
+            clipCloseT.stop();
+            _shown = true;
             filter = "";
             positioned = false;
             clipSearch.text = "";
             clipSearch.forceActiveFocus();
             listProc.running = true;
+            queueProc.running = true;
+        } else {
+            positioned = false;
+            clipCloseT.restart();
         }
     }
 
@@ -69,7 +122,7 @@ PanelWindow {
                     const id = parts[1];
                     const thumb = parts[2];
                     const preview = parts.slice(3).join("|");
-                    listProc._buf.push({ isImage: kind === "IMG", id: id, thumb: thumb, preview: preview });
+                    listProc._buf.push({ isImage: kind === "IMG", id: id, thumb: thumb, preview: preview, secret: kind === "TXT" && clipWin.looksSecret(preview) });
                 }
             }
         }
@@ -95,8 +148,8 @@ PanelWindow {
     MouseArea {
         anchors.fill: parent
         hoverEnabled: true
-        onEntered: if (!clipWin.positioned) clipWin.placeAtCursor(mouseX, mouseY)
-        onPositionChanged: m => { if (!clipWin.positioned) clipWin.placeAtCursor(m.x, m.y); }
+        onEntered: if (!clipWin.positioned && clipWin.open) clipWin.placeAtCursor(mouseX, mouseY)
+        onPositionChanged: m => { if (!clipWin.positioned && clipWin.open) clipWin.placeAtCursor(m.x, m.y); }
         onClicked: clipWin.open = false
     }
 
@@ -117,11 +170,11 @@ PanelWindow {
             origin.x: clipCard.width / 2
             origin.y: 0
             xScale: clipWin.positioned ? 1.0 : 0.86
-            yScale: clipWin.positioned ? 1.0 : 0.82
-            Behavior on xScale { NumberAnimation { duration: Theme.durationSpatialFast; easing.type: Easing.Bezier; easing.bezierCurve: Theme.curveSpatial } }
-            Behavior on yScale { NumberAnimation { duration: Theme.durationSpatialFast; easing.type: Easing.Bezier; easing.bezierCurve: Theme.curveSpatial } }
+            yScale: clipWin.positioned ? 1.0 : 0.86
+            Behavior on xScale { NumberAnimation { duration: Theme.durationSpatial; easing.type: Easing.Bezier; easing.bezierCurve: Theme.curveSpatial } }
+            Behavior on yScale { NumberAnimation { duration: Theme.durationSpatial; easing.type: Easing.Bezier; easing.bezierCurve: Theme.curveSpatial } }
         }
-        Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+        Behavior on opacity { NumberAnimation { duration: Theme.durationEffects; easing.type: Easing.Bezier; easing.bezierCurve: Theme.curveEffects } }
 
         MouseArea { anchors.fill: parent }
 
@@ -133,6 +186,20 @@ PanelWindow {
             RowLayout {
                 Layout.fillWidth: true
                 Text { text: "󰅌 Clipboard"; font.family: Theme.fontFamily; font.pixelSize: 13; font.bold: true; color: Theme.accent }
+                Rectangle {
+                    visible: clipWin.queueLeft > 0
+                    implicitWidth: qLabel.implicitWidth + 16; implicitHeight: 24; radius: 8
+                    color: qMouse.containsMouse ? Theme.danger : Theme.surfaceTranslucent
+                    border.width: 1; border.color: qMouse.containsMouse ? Theme.danger : Theme.borderTranslucent
+                    Text { id: qLabel; anchors.centerIn: parent; text: "ráfaga ×" + clipWin.queueLeft + " ✕"; font.family: Theme.fontFamily; font.pixelSize: 10; font.bold: true; color: qMouse.containsMouse ? Theme.bg : Theme.accent }
+                    MouseArea {
+                        id: qMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            Quickshell.execDetached(["clip-queue", "clear"]);
+                            clipWin.queueLeft = 0;
+                        }
+                    }
+                }
                 Item { Layout.fillWidth: true }
                 Rectangle {
                     implicitWidth: 60; implicitHeight: 24; radius: 8
@@ -212,10 +279,18 @@ PanelWindow {
                             wrapMode: Text.Wrap
                             maximumLineCount: modelData.isImage ? 2 : 3
                             elide: Text.ElideRight
-                            text: modelData.isImage ? ("Image • " + modelData.preview.replace("[[ binary data ", "").replace(" ]]", "")) : modelData.preview
+                            text: modelData.isImage ? ("Image • " + modelData.preview.replace("[[ binary data ", "").replace(" ]]", "")) : clipWin.maskSecrets(modelData.preview)
                             font.family: Theme.fontFamily
                             font.pixelSize: 11
                             color: Theme.text
+                        }
+
+                        Rectangle {
+                            visible: modelData.secret === true
+                            implicitWidth: secLabel.implicitWidth + 12; implicitHeight: 18; radius: 6
+                            color: Qt.rgba(Theme.danger.r, Theme.danger.g, Theme.danger.b, 0.18)
+                            border.width: 1; border.color: Theme.danger
+                            Text { id: secLabel; anchors.centerIn: parent; text: "secreto"; font.family: Theme.fontFamily; font.pixelSize: 9; font.bold: true; color: Theme.danger }
                         }
                     }
 

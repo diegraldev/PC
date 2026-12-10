@@ -135,14 +135,18 @@ PanelWindow {
         }
     }
 
-    readonly property var enMonths: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+    readonly property var enMonths: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
     property string timeStr: ""
     property string dateStr: ""
 
     function updateClock() {
         const now = new Date();
-        timeStr = String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
-        dateStr = now.getDate() + " " + enMonths[now.getMonth()] + " " + now.getFullYear();
+        let h = now.getHours();
+        const suffix = h >= 12 ? "PM" : "AM";
+        h = h % 12;
+        if (h === 0) h = 12;
+        timeStr = h + ":" + String(now.getMinutes()).padStart(2, "0") + " " + suffix;
+        dateStr = enMonths[now.getMonth()] + " " + now.getDate();
     }
 
     Component.onCompleted: updateClock()
@@ -314,7 +318,7 @@ PanelWindow {
             }
         }
 
-        // === CENTER: 2-Line Stacked Clock & Accent-Tinted Date ===
+        // === CENTER: Single-Line Clock — Date (left) · Time (right) ===
         Rectangle {
             anchors.centerIn: parent
             implicitHeight: 34
@@ -323,11 +327,11 @@ PanelWindow {
             color: clkMouse.containsMouse ? Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.08) : "transparent"
             Behavior on color { ColorAnimation { duration: 140 } }
 
-            ColumnLayout {
+            RowLayout {
                 id: clkCol
-                anchors.centerIn: parent; spacing: 0
-                Text { Layout.alignment: Qt.AlignHCenter; text: barWin.timeStr; font.family: Theme.fontFamily; font.pixelSize: 13; font.bold: true; color: Theme.text }
-                Text { Layout.alignment: Qt.AlignHCenter; text: barWin.dateStr; font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.accent; opacity: 0.88 }
+                anchors.centerIn: parent; spacing: 10
+                Text { text: barWin.dateStr; font.family: Theme.fontFamily; font.pixelSize: 12; font.bold: true; color: Theme.accent }
+                Text { text: barWin.timeStr; font.family: Theme.fontFamily; font.pixelSize: 13; font.bold: true; color: Theme.text }
             }
             MouseArea { id: clkMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onPressed: barWin.toggleCalendar() }
         }
