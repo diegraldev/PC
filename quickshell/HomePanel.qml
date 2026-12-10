@@ -186,7 +186,9 @@ DropPanel {
         budsRefreshT.restart();
     }
 
-    Timer { id: budsRefreshT; interval: 1400; onTriggered: budsReadProc.running = true }
+    // 4.5s: a --set run (connect + SETs + verify GETs) takes ~3-4s; refreshing
+    // earlier raced it and showed stale state.
+    Timer { id: budsRefreshT; interval: 4500; onTriggered: budsReadProc.running = true }
 
     Process {
         id: budsReadProc
@@ -983,7 +985,7 @@ DropPanel {
         // === EXPANDED DRAWER: HEADPHONES (TOZO NC20) ===
         Rectangle {
             visible: homeWin.budsExpanded
-            Layout.fillWidth: true; implicitHeight: 268 + (homeWin.budEqOpen ? 132 : 0); radius: 13; color: Theme.surfaceTranslucent
+            Layout.fillWidth: true; implicitHeight: 230 + (homeWin.budEqOpen ? 132 : 0); radius: 13; color: Theme.surfaceTranslucent
             Behavior on implicitHeight { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
             ColumnLayout {
                 anchors.fill: parent; anchors.margins: 10; spacing: 8
@@ -1033,14 +1035,12 @@ DropPanel {
                     }
                 }
 
-                // Toggles 2x2: Gaming / Adaptive / Wear / LDAC
-                GridLayout {
-                    Layout.fillWidth: true; columns: 2; columnSpacing: 8; rowSpacing: 8
-                    BudToggle { Layout.fillWidth: true; label: "Gaming"; on: homeWin.budGaming; setKey: "gaming"; onToggledOnOff: (key, nowOn) => homeWin.budsApply(["--set", key, nowOn ? "on" : "off"]) }
-                    BudToggle { Layout.fillWidth: true; label: "Adaptive ANC"; on: homeWin.budAdaptive; setKey: "adaptive"; onToggledOnOff: (key, nowOn) => homeWin.budsApply(["--set", key, nowOn ? "on" : "off"]) }
-                    BudToggle { Layout.fillWidth: true; label: "Wear detect"; on: homeWin.budWear; setKey: "wear"; onToggledOnOff: (key, nowOn) => homeWin.budsApply(["--set", key, nowOn ? "on" : "off"]) }
-                    BudToggle { Layout.fillWidth: true; label: "LDAC"; on: homeWin.budLdac; setKey: "ldac"; onToggledOnOff: (key, nowOn) => homeWin.budsApply(["--set", key, nowOn ? "on" : "off"]) }
-                }
+                // Toggle: Wear detect only.
+                // (Gaming SET is ACKed but never applies on this firmware;
+                //  Adaptive ON applies but OFF does not; LDAC applies but drops
+                //  the LE link and needs manual reconnect -- all verified live,
+                //  so they stay out of the panel. See tozo-nc20.py --set.)
+                BudToggle { Layout.fillWidth: true; label: "Wear detect (auto pause/play)"; on: homeWin.budWear; setKey: "wear"; onToggledOnOff: (key, nowOn) => homeWin.budsApply(["--set", key, nowOn ? "on" : "off"]) }
 
                 // EQ preset dropdown
                 RowLayout {
