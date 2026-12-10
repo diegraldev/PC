@@ -1,6 +1,7 @@
 [Unit]
 Description=Touchpad Edge Controls (Volume / Brightness / Media) with Safety Locks
-After=graphical-session.target
+PartOf=graphical-session.target
+After=graphical-session.target quickshell.service
 
 [Service]
 ExecStart=/home/diegral/.local/bin/trackpad-edge
@@ -8,4 +9,4 @@ Restart=always
 RestartSec=2
 
 [Install]
-WantedBy=default.target
+WantedBy=graphical-session.target
