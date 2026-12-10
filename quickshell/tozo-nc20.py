@@ -160,7 +160,7 @@ class Tozo:
             raise RuntimeError(f"{method} {path}: {reply.error_name} {reply.body}")
         return reply
 
-    async def connect(self):
+    async def connect(self, settle_s=1.2):
         self.bus = MessageBus(bus_type=BusType.SYSTEM)
         await self.bus.connect()
         managed = (await self._call("/", "GetManagedObjects", iface="org.freedesktop.DBus.ObjectManager")).body[0]
@@ -189,7 +189,9 @@ class Tozo:
         # The buds push a full-state dump + settle internal state for ~1s after
         # a fresh GATT connection; GETs issued immediately can return stale
         # bits (e.g. anc_onoff=0 while anc_mode already reports ANC).
-        await asyncio.sleep(1.2)
+        # Battery reads are not affected by the stale window, so --battery
+        # passes a shorter settle to stay fast.
+        await asyncio.sleep(settle_s)
 
     async def transact(self, group, cmd_id, payload=(), wait=2.5):
         """Write frame and wait for the response *with matching cmd id*.
@@ -232,10 +234,12 @@ class Tozo:
 STATE_GETS = {  # subset the Quickshell panels actually need (fast refresh)
     2: ("battery", "special"), 3: ("button_config", "special"),
     4: ("anc_onoff", "onoff"), 5: ("ht_onoff", "onoff"),
+    6: ("gaming_onoff", "onoff"),
     7: ("wind_noise_onoff", "onoff"), 8: ("leisure_onoff", "onoff"),
     22: ("wear_detection", "onoff"), 24: ("senior_eq", "special"),
     48: ("anc_mode", "raw"), 49: ("conn_status", "special"),
 }
+BATTERY_GETS = {2: ("battery", "special"), 49: ("conn_status", "special")}
 
 
 async def read_all(t, gets=None):
@@ -315,7 +319,7 @@ async def main():
     fast = "--fast" in args  # skip verify re-reads (panel re-reads itself)
     args = [a for a in args if a != "--fast"]
     t = Tozo()
-    await t.connect()
+    await t.connect(settle_s=0.4 if args[:1] == ["--battery"] else 1.2)
     try:
         if args[:1] == ["--set"] and len(args) == 3 and args[1] == "mode" and args[2] in MODE_BITS:
             bits = MODE_BITS[args[2]]
@@ -357,10 +361,12 @@ async def main():
             info = await read_all(t, STATE_GETS)
             print(json.dumps(info))
             return
-        info = await read_all(t)
         if args[:1] == ["--battery"]:
+            info = await read_all(t, BATTERY_GETS)
             print(json.dumps({"battery": info.get("battery"), "conn_status": info.get("conn_status")}))
-        elif "--compact" in args:
+            return
+        info = await read_all(t)
+        if "--compact" in args:
             print(json.dumps(info))
         else:
             print(json.dumps(info, indent=1))

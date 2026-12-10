@@ -93,10 +93,12 @@ PanelWindow {
 
     readonly property bool musicPlaying: activeMedia !== null && activeMedia.playbackState === MprisPlaybackState.Playing
 
-    // Lightweight Cava visualizer — ONLY runs when music is actively playing!
+    // Lightweight Cava visualizer — ONLY runs when music is actively playing,
+    // and scoped to that music player's own audio stream (cava-music.py
+    // resolves its PipeWire node), not the whole-system monitor.
     Process {
         id: cavaProc
-        command: ["cava", "-p", Quickshell.env("HOME") + "/.config/quickshell/cava-bar.conf"]
+        command: ["python3", Quickshell.env("HOME") + "/.config/quickshell/cava-music.py"]
         running: barWin.musicPlaying
         stdout: SplitParser {
             onRead: line => {

@@ -168,6 +168,16 @@ DropPanel {
         { k: "custom_dip", l: "Custom 800Hz −5" }
     ]
 
+    function budModeLabel() {
+        switch (budMode) {
+            case "anc": return "ANC";
+            case "transparency": return "Transparency";
+            case "wind": return "Wind";
+            case "leisure": return "Leisure";
+            default: return "Normal";
+        }
+    }
+
     function budShortTouch(s) {
         const m = { "PLAY/PAUSE": "Play", "FORWARD": "Next", "BACKWARD": "Prev", "ANC": "ANC", "ANC_OFF": "ANC off",
                     "VOLUME_UP": "Vol+", "VOLUME_DOWN": "Vol−", "WAKE_ASSISTANT": "Assistant", "DISABLE": "Off",
@@ -733,7 +743,7 @@ DropPanel {
                             Text { text: "Headphones"; font.family: Theme.fontFamily; font.pixelSize: 11; font.bold: true; color: Theme.text }
                             Rectangle { width: 7; height: 7; radius: 4; color: homeWin.budsLoaded ? Theme.success : Theme.textMuted }
                         }
-                        Text { text: "NC20 · " + homeWin.budBatText; font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.textMuted; elide: Text.ElideRight; Layout.fillWidth: true }
+                        Text { text: "NC20 · " + homeWin.budModeLabel(); font.family: Theme.fontFamily; font.pixelSize: 9; color: Theme.textMuted; elide: Text.ElideRight; Layout.fillWidth: true }
                     }
                     Text { text: homeWin.budsExpanded ? "󰅃" : "󰅀"; font.family: Theme.fontFamily; font.pixelSize: 14; color: Theme.textMuted }
                 }
@@ -996,7 +1006,6 @@ DropPanel {
                     Layout.fillWidth: true; spacing: 8
                     Text { text: "󰋋"; font.family: Theme.fontFamily; font.pixelSize: 15; color: Theme.accent }
                     Text { text: "TOZO NC20"; font.family: Theme.fontFamily; font.pixelSize: 11; font.bold: true; color: Theme.text }
-                    Text { text: homeWin.budBatText; font.family: Theme.fontFamily; font.pixelSize: 10; font.bold: true; color: Theme.accent }
                     Item { Layout.fillWidth: true }
                     Rectangle {
                         implicitWidth: 58; implicitHeight: 20; radius: 6; color: Theme.bgTranslucent
@@ -1036,12 +1045,15 @@ DropPanel {
                     }
                 }
 
-                // Toggle: Wear detect only.
-                // (Gaming SET is ACKed but never applies on this firmware;
-                //  Adaptive ON applies but OFF does not; LDAC applies but drops
-                //  the LE link and needs manual reconnect -- all verified live,
-                //  so they stay out of the panel. See tozo-nc20.py --set.)
-                BudToggle { Layout.fillWidth: true; label: "Wear detect (auto pause/play)"; on: homeWin.budWear; setKey: "wear"; onToggledOnOff: (key, nowOn) => { homeWin.budWear = nowOn; homeWin.budsApply(["--set", key, nowOn ? "on" : "off"]); } }
+                // Toggles: Gaming (low latency; applies with both buds in,
+                // ~2s delayed) + Wear detect.
+                // (Adaptive ON/OFF is erratic; LDAC drops the LE link each
+                //  flip -- both stay out. See tozo-nc20.py --set.)
+                GridLayout {
+                    Layout.fillWidth: true; columns: 2; columnSpacing: 8; rowSpacing: 8
+                    BudToggle { Layout.fillWidth: true; label: "Gaming (low latency)"; on: homeWin.budGaming; setKey: "gaming"; onToggledOnOff: (key, nowOn) => { homeWin.budGaming = nowOn; homeWin.budsApply(["--set", key, nowOn ? "on" : "off"]); } }
+                    BudToggle { Layout.fillWidth: true; label: "Wear detect"; on: homeWin.budWear; setKey: "wear"; onToggledOnOff: (key, nowOn) => { homeWin.budWear = nowOn; homeWin.budsApply(["--set", key, nowOn ? "on" : "off"]); } }
+                }
 
                 // EQ preset dropdown
                 RowLayout {
