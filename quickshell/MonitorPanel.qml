@@ -41,6 +41,10 @@ DropPanel {
     property var gpuHistory: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
     property var processes: []
 
+    // "Liberar RAM" button state (-1 = no result shown)
+    property bool ramFreeBusy: false
+    property int ramFreedMiB: -1
+
     Timer {
         interval: 2000
         running: monWin.open
@@ -126,6 +130,29 @@ DropPanel {
             }
         }
         onExited: monWin.processes = psProc._buf.slice()
+    }
+
+    // "Liberar RAM": ram-free.sh reclaims cache + swaps cold anon pages of
+    // the user slice to zram via cgroup memory.reclaim (no root needed).
+    // Prints MiB gained in MemAvailable.
+    Process {
+        id: ramFreeProc
+        command: ["bash", Quickshell.env("HOME") + "/.config/quickshell/ram-free.sh"]
+        stdout: SplitParser {
+            onRead: line => { monWin.ramFreedMiB = parseInt(line.trim()) || 0; }
+        }
+        onExited: {
+            monWin.ramFreeBusy = false;
+            ramFreeMsgTimer.restart();
+            sysProc.running = true;
+            psProc.running = true;
+        }
+    }
+
+    Timer {
+        id: ramFreeMsgTimer
+        interval: 2600
+        onTriggered: monWin.ramFreedMiB = -1
     }
 
     function procIcon(name) {
@@ -449,6 +476,21 @@ DropPanel {
                             Layout.fillWidth: true
                             Text { text: "󰒓 Task Manager"; font.family: Theme.fontFamily; font.pixelSize: 12; font.bold: true; color: Theme.text }
                             Item { Layout.fillWidth: true }
+                            Rectangle {
+                                implicitWidth: 118; implicitHeight: 22; radius: 7
+                                color: ramFreeM.containsMouse && !monWin.ramFreeBusy ? Theme.accent2 : Theme.surfaceTranslucent
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: monWin.ramFreeBusy ? "Liberando…" : (monWin.ramFreedMiB >= 0 ? "✓ " + monWin.ramFreedMiB + " MiB" : "󰍛 Liberar RAM")
+                                    font.family: Theme.fontFamily; font.pixelSize: 10; font.bold: true
+                                    color: monWin.ramFreeBusy ? Theme.textMuted : (ramFreeM.containsMouse ? Theme.bg : Theme.accent2)
+                                }
+                                MouseArea {
+                                    id: ramFreeM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    enabled: !monWin.ramFreeBusy
+                                    onClicked: { monWin.ramFreeBusy = true; monWin.ramFreedMiB = -1; ramFreeProc.running = true; }
+                                }
+                            }
                             Repeater {
                                 model: [ { id: "cpu", l: "CPU" }, { id: "mem", l: "RAM" } ]
                                 delegate: Rectangle {

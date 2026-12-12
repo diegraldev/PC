@@ -89,7 +89,7 @@ Scope {
         }
 
         margins {
-            top: 42
+            top: 44
             right: 10
         }
 
@@ -125,6 +125,16 @@ Scope {
                         radius: 12
                         color: cardHover.containsMouse ? Theme.surfaceHover : Theme.surfaceTranslucent
                         Behavior on color { ColorAnimation { duration: 120 } }
+
+                        // Enter: fade + short slide-in on the repo curves.
+                        opacity: 0
+                        transform: Translate {
+                            id: cardSlide
+                            x: 18
+                            Behavior on x { NumberAnimation { duration: Theme.durationSpatialFast; easing.type: Easing.Bezier; easing.bezierCurve: Theme.curveSpatial } }
+                        }
+                        Behavior on opacity { NumberAnimation { duration: Theme.durationEffects; easing.type: Easing.Bezier; easing.bezierCurve: Theme.curveEffects } }
+                        Component.onCompleted: { card.opacity = 1; cardSlide.x = 0; }
 
                         // Click anywhere on notification body -> focus source app in Niri & dismiss!
                         MouseArea {

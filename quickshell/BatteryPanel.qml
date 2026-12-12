@@ -26,8 +26,15 @@ DropPanel {
     readonly property bool batCharging: bat && bat.ready && (bat.state === UPowerDeviceState.Charging || bat.state === UPowerDeviceState.FullyCharged)
 
     property string budText: "TOZO NC20 · …"
+    property bool budGot: false // definitive answer parsed this open
 
-    onOpenChanged: if (open) { infoProc.running = true; budsProc.running = true; }
+    // Event-driven only: fresh read on every panel open, never in background.
+    onOpenChanged: if (open) {
+        budText = "TOZO NC20 · …";
+        budGot = false;
+        infoProc.running = true;
+        budsProc.running = true;
+    }
 
     Process {
         id: budsProc
@@ -37,17 +44,19 @@ DropPanel {
                 try {
                     const d = JSON.parse(line.trim());
                     const b = d.battery;
-                    if (!b) { batWin.budText = "TOZO NC20 · not connected"; return; }
-                    if (b.single !== undefined) { batWin.budText = "TOZO NC20 · " + b.single + "%"; return; }
+                    if (!b) { batWin.budText = "TOZO NC20 · not connected"; batWin.budGot = true; return; }
+                    if (b.single !== undefined) { batWin.budText = "TOZO NC20 · " + b.single + "%"; batWin.budGot = true; return; }
                     const l = b.left || 0, r = b.right || 0;
                     if (l > 0 && r > 0) batWin.budText = "TOZO NC20 · L " + l + "% · R " + r + "%";
                     else if (r > 0) batWin.budText = "TOZO NC20 · R " + r + "%";
                     else if (l > 0) batWin.budText = "TOZO NC20 · L " + l + "%";
-                    else batWin.budText = "TOZO NC20 · --%";
-                } catch (e) { batWin.budText = "TOZO NC20 · --%"; }
+                    else { batWin.budText = "TOZO NC20 · --%"; batWin.budGot = true; return; }
+                    batWin.budGot = true;
+                } catch (e) { }
             }
         }
-        onExited: code => { if (code !== 0) batWin.budText = "TOZO NC20 · --%"; }
+        // Only a run that produced no answer shows --%; never overwrite data.
+        onExited: { if (!batWin.budGot) batWin.budText = "TOZO NC20 · --%"; }
     }
 
     Process {

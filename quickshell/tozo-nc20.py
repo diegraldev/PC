@@ -16,6 +16,7 @@ Usage:
 Emits one JSON object on stdout. Read-only by default.
 """
 import asyncio
+import fcntl
 import json
 import os
 import sys
@@ -163,29 +164,51 @@ class Tozo:
     async def connect(self, settle_s=1.2):
         self.bus = MessageBus(bus_type=BusType.SYSTEM)
         await self.bus.connect()
-        managed = (await self._call("/", "GetManagedObjects", iface="org.freedesktop.DBus.ObjectManager")).body[0]
+        dev_fallback = "/org/bluez/hci0/" + ("dev_" + MAC.replace(":", "_"))
+        # Bring the LE bearer up explicitly: after an audio (BREDR) reconnect
+        # LE is often down (LE.Connected=no) while BlueZ still lists cached
+        # GATT paths — discovery passes but WriteValue fails "Not connected".
+        # Device1.Connect is idempotent (already-connected just errors: ignore).
+        try:
+            await self._call(dev_fallback, "Connect", iface="org.bluez.Device1")
+        except Exception:
+            pass
+        # Services may still be resolving right after (re)connect: retry scan.
         dev_path = None
-        for path, ifaces in managed.items():
-            if DEV_TOKEN in path.lower():
-                if "org.bluez.Device1" in ifaces:
-                    dev_path = path
-                gatt = ifaces.get(IFACE, {})
-                uuid_variant = gatt.get("UUID")
-                uuid = uuid_variant.value.lower() if uuid_variant is not None and hasattr(uuid_variant, "value") else ""
-                if uuid == WRITE_UUID:
-                    self.write_path = path
-                elif uuid == NOTIFY_UUID:
-                    self.notify_path = path
+        for _attempt in range(6):
+            managed = (await self._call("/", "GetManagedObjects", iface="org.freedesktop.DBus.ObjectManager")).body[0]
+            self.write_path = self.notify_path = None
+            for path, ifaces in managed.items():
+                if DEV_TOKEN in path.lower():
+                    if "org.bluez.Device1" in ifaces:
+                        dev_path = path
+                    gatt = ifaces.get(IFACE, {})
+                    uuid_variant = gatt.get("UUID")
+                    uuid = uuid_variant.value.lower() if uuid_variant is not None and hasattr(uuid_variant, "value") else ""
+                    if uuid == WRITE_UUID:
+                        self.write_path = path
+                    elif uuid == NOTIFY_UUID:
+                        self.notify_path = path
+            if self.write_path and self.notify_path:
+                break
+            await asyncio.sleep(0.8)
         if not self.write_path or not self.notify_path:
             raise RuntimeError("NC20 GATT characteristics not found (device not connected?)")
         # Signal match + notify MUST live on this same connection.
-        p = dev_path or "/org/bluez/hci0/" + ("dev_" + MAC.replace(":", "_"))
+        p = dev_path or dev_fallback
         rule = f"type='signal',sender='org.bluez',path_namespace='{p}'"
         await self.bus.call(Message(
             destination="org.freedesktop.DBus", path="/org/freedesktop/DBus",
             interface="org.freedesktop.DBus", member="AddMatch", signature="s", body=[rule]))
         self.bus.add_message_handler(self._on_msg)
-        await self._call(self.notify_path, "StartNotify")
+        for _attempt in range(5):
+            try:
+                await self._call(self.notify_path, "StartNotify")
+                break
+            except Exception:
+                if _attempt == 4:
+                    raise
+                await asyncio.sleep(0.8)
         # The buds push a full-state dump + settle internal state for ~1s after
         # a fresh GATT connection; GETs issued immediately can return stale
         # bits (e.g. anc_onoff=0 while anc_mode already reports ANC).
@@ -318,6 +341,16 @@ async def main():
     args = sys.argv[1:]
     fast = "--fast" in args  # skip verify re-reads (panel re-reads itself)
     args = [a for a in args if a != "--fast"]
+    # Serialize GATT sessions: a --state from Home overlapping a --battery
+    # from the Battery panel makes the buds drop one side's responses.
+    # Wait up to ~12s for the lock, then proceed unlocked (better than never).
+    lock_f = open("/tmp/tozo-nc20.lock", "w")
+    for _attempt in range(60):
+        try:
+            fcntl.flock(lock_f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            break
+        except OSError:
+            await asyncio.sleep(0.2)
     t = Tozo()
     await t.connect(settle_s=0.4 if args[:1] == ["--battery"] else 1.2)
     try:
@@ -363,6 +396,9 @@ async def main():
             return
         if args[:1] == ["--battery"]:
             info = await read_all(t, BATTERY_GETS)
+            if not info.get("battery"):  # dump window right after (re)connect
+                await asyncio.sleep(1.2)
+                info = await read_all(t, BATTERY_GETS)
             print(json.dumps({"battery": info.get("battery"), "conn_status": info.get("conn_status")}))
             return
         info = await read_all(t)

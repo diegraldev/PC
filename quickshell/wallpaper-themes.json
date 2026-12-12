@@ -1,7 +1,7 @@
 {
   "purple": {
     "bg": "#0b0a0e",
-    "bgAlpha": 0.86,
+    "bgAlpha": 1.0,
     "surface": "#141319",
     "surfaceHover": "#1d1b24",
     "border": "#2d2a37",
@@ -24,7 +24,7 @@
   },
   "red": {
     "bg": "#0d0a0b",
-    "bgAlpha": 0.86,
+    "bgAlpha": 1.0,
     "surface": "#171214",
     "surfaceHover": "#21191c",
     "border": "#34262b",
@@ -47,7 +47,7 @@
   },
   "green": {
     "bg": "#090c0a",
-    "bgAlpha": 0.86,
+    "bgAlpha": 1.0,
     "surface": "#111714",
     "surfaceHover": "#19211d",
     "border": "#28352e",
@@ -70,7 +70,7 @@
   },
   "transparent": {
     "bg": "#0b0c0e",
-    "bgAlpha": 0.72,
+    "bgAlpha": 1.0,
     "surface": "#15171b",
     "surfaceHover": "#1f2228",
     "border": "#2e323a",
@@ -116,7 +116,7 @@
   },
   "default": {
     "bg": "#0b0a0e",
-    "bgAlpha": 0.86,
+    "bgAlpha": 1.0,
     "surface": "#141319",
     "surfaceHover": "#1d1b24",
     "border": "#2d2a37",

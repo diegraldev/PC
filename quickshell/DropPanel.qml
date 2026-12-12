@@ -12,6 +12,26 @@ PanelWindow {
     property int leftOffset: 10
     property bool alignCenter: false
     property bool alignLeft: false
+    // When false, the panel ignores pointer-leave (sticky): it stays open
+    // until toggled elsewhere (e.g. Home opened via Super, closed by click-outside).
+    property bool closeOnLeave: true
+    // The animated form, ported from GodGMN/arch-rice-dotfiles: on open the
+    // shape is snapped collapsed onto its bar anchor (anchorWidth at the
+    // anchored edge), then grows to full size while contents stay pinned
+    // at final position and are uncovered by the growing clip. The window
+    // itself NEVER resizes (that hitches on niri: reconfigure + blur
+    // recompute + canvas repaints per frame); instead the real niri blur
+    // follows the shape via BackgroundEffect.blurRegion.
+    property int anchorWidth: 84
+    property bool animateShape: true
+    property real shapeW: 0
+    property real shapeH: 0
+    readonly property real shapeX: alignCenter ? (panelWidth - shapeW) / 2
+                                    : alignLeft ? 0 : (panelWidth - shapeW)
+    // Window is widened by the wing strip(s); shapeWinX is the shape's x
+    // in window coordinates (panel-relative shapeX + wing offset).
+    readonly property int wingOffset: alignLeft ? 0 : wingSize
+    readonly property real shapeWinX: shapeX + wingOffset
     default property alias contentData: contentSlot.data
 
     signal swipeNext()
@@ -20,25 +40,63 @@ PanelWindow {
     readonly property int wingSize: 16
 
     property bool _shown: false
+    // Auto-close on hover-leave only applies once the pointer has actually
+    // entered the panel. Without this, a panel opened from the bar with
+    // the cursor still on the icon could vanish (or desync) before a
+    // second icon click gets to toggle it closed.
+    property bool _entered: false
     property real _wheelAccum: 0
     property bool _wheelLocked: false
 
+    // Assigned rather than bound, so a fresh open can snap onto its anchor
+    // before animating out (the repo's Drawers pattern). Bound, the form
+    // would start from wherever the last panel left it.
     onOpenChanged: {
         if (open) {
             closeTimer.stop();
             leaveTimer.stop();
+            _entered = false;
             _shown = true;
+            animateShape = false;
+            shapeW = anchorWidth;
+            shapeH = 0;
+            animateShape = true;
+            shapeW = panelWidth;
+            shapeH = panelHeight;
             wingsCanvas.requestPaint();
         } else {
             leaveTimer.stop();
+            shapeW = anchorWidth;
+            shapeH = 0;
             closeTimer.restart();
         }
     }
 
-    // Fast 100ms close so Niri's blur disappears crisply with ZERO lingering ghost
+    // Live content (accordions etc.) retargets the open form smoothly.
+    onPanelWidthChanged: if (open) shapeW = panelWidth
+    onPanelHeightChanged: if (open) shapeH = panelHeight
+
+    Behavior on shapeW {
+        enabled: drop.animateShape
+        NumberAnimation {
+            duration: Theme.durationSpatial
+            easing.type: Easing.Bezier
+            easing.bezierCurve: Theme.curveSpatial
+        }
+    }
+    Behavior on shapeH {
+        enabled: drop.animateShape
+        NumberAnimation {
+            duration: Theme.durationSpatial
+            easing.type: Easing.Bezier
+            easing.bezierCurve: Theme.curveSpatial
+        }
+    }
+
+    // The surface stays mapped until the retract has finished.
     Timer {
         id: closeTimer
-        interval: 105
+        interval: Theme.durationSpatial + 30
         onTriggered: drop._shown = false
     }
 
@@ -47,7 +105,7 @@ PanelWindow {
         id: leaveTimer
         interval: 550
         onTriggered: {
-            if (!panelHover.hovered && drop.open) {
+            if (drop.closeOnLeave && !panelHover.hovered && drop.open) {
                 drop.open = false;
             }
         }
@@ -62,7 +120,11 @@ PanelWindow {
         }
     }
 
-    visible: _shown
+    // Always mapped (like the reference shell's drawer and DMS popouts):
+    // the surface exists from startup with the shape collapsed, so the
+    // first open has no surface-creation hitch. Input is masked to the
+    // animated shape rect — empty (click-through) while collapsed.
+    mask: Region { item: clipItem }
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "quickshell-panel"
     WlrLayershell.exclusionMode: ExclusionMode.Ignore
@@ -76,115 +138,208 @@ PanelWindow {
     }
 
     margins {
-        top: 42
+        top: 44
         left: drop.alignLeft ? drop.leftOffset : 0
         right: (!drop.alignCenter && !drop.alignLeft) ? drop.rightOffset : 0
     }
 
-    implicitWidth: drop.panelWidth
+    implicitWidth: drop.panelWidth + (drop.alignCenter ? drop.wingSize * 2 : drop.wingSize)
     implicitHeight: drop.panelHeight
     color: "transparent"
 
-    // Static 16px curved concave wings painted ONCE (zero per-frame CPU work, zero protruding blur!)
-    PanelWindow {
-        id: wingsWin
-        visible: drop._shown
-        WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.namespace: "quickshell-wings"
-        WlrLayershell.exclusionMode: ExclusionMode.Ignore
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+    // Real niri blur behind the ANIMATED shape (ext-background-effects):
+    // the region follows shapeW/shapeH per frame — no surface resize, no
+    // halo. Clamped to >=1px: an empty region makes niri fall back to
+    // blurring the whole window rect. Clamped to window bounds so the
+    // spatial overshoot never spills blur outside the surface.
+    BackgroundEffect.blurRegion: Region {
+        item: blurItem
+        bottomLeftRadius: 18
+        bottomRightRadius: 18
+    }
+    Item {
+        id: blurItem
+        x: 0
+        y: 0
+        width: 1
+        height: 1
+        // Direct binding made the region lead the shape by ~2 frames at
+        // peak velocity (region state applies to the previously presented
+        // buffer). Copying the shape geometry on frameSwapped — after the
+        // frame actually presented — aligns region and buffer exactly,
+        // in both directions, with no behaviors in between.
+    }
 
-        anchors {
-            top: true
-            left: drop.alignLeft
-            right: !drop.alignCenter && !drop.alignLeft
+    Connections {
+        target: drop
+        function onFrameSwapped() {
+            blurItem.x = Math.max(0, drop.shapeWinX);
+            blurItem.width = Math.max(1, Math.min(drop.shapeW, drop.panelWidth - Math.max(0, drop.shapeX)));
+            blurItem.height = Math.max(1, Math.min(drop.shapeH, drop.panelHeight));
         }
+    }
 
-        margins {
-            top: 42
-            left: drop.alignLeft ? (drop.leftOffset + drop.panelWidth) : 0
-            right: (!drop.alignCenter && !drop.alignLeft) ? (drop.rightOffset + drop.panelWidth) : 0
+    // 16px curved concave wings, drawn INSIDE this surface so they commit
+    // in the same frame as the panel shape (a separate wings window lagged
+    // a frame behind and visibly detached during the morph).
+    Item {
+        anchors.fill: parent
+        visible: drop.alignCenter
+        opacity: drop.open ? 1.0 : 0.0
+        Behavior on opacity {
+            NumberAnimation {
+                duration: drop.open ? Theme.durationEffects : Theme.durationEffectsFast
+                easing.type: Easing.Bezier
+                easing.bezierCurve: Theme.curveEffects
+            }
         }
-
-        implicitWidth: drop.alignCenter ? (drop.panelWidth + drop.wingSize * 2) : drop.wingSize
-        implicitHeight: drop.wingSize
-        color: "transparent"
 
         Canvas {
-            id: wingsCanvas
-            anchors.fill: parent
+            id: wingL
+            width: drop.wingSize; height: drop.wingSize
+            x: drop.shapeWinX - drop.wingSize
+            y: 0
             antialiasing: true
-            opacity: drop.open ? 1.0 : 0.0
-            Behavior on opacity {
-                NumberAnimation {
-                    duration: drop.open ? 140 : 95
-                    easing.type: Easing.OutCubic
-                }
-            }
-
             onPaint: {
                 var ctx = getContext("2d");
-                var w = width, h = height, s = drop.wingSize;
+                var s = drop.wingSize;
                 ctx.reset();
-                if (w <= 0 || h <= 0) return;
-
                 ctx.fillStyle = Theme.bgTranslucent;
-
-                if (!drop.alignLeft) {
-                    ctx.beginPath();
-                    ctx.moveTo(0, 0);
-                    ctx.lineTo(s, 0);
-                    ctx.lineTo(s, s);
-                    ctx.quadraticCurveTo(s, 0, 0, 0);
-                    ctx.closePath();
-                    ctx.fill();
-                }
-
-                if (drop.alignLeft || drop.alignCenter) {
-                    var rx = drop.alignCenter ? (w - s) : 0;
-                    ctx.beginPath();
-                    ctx.moveTo(rx, 0);
-                    ctx.lineTo(rx + s, 0);
-                    ctx.quadraticCurveTo(rx, 0, rx, s);
-                    ctx.closePath();
-                    ctx.fill();
-                }
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(s, 0);
+                ctx.lineTo(s, s);
+                ctx.quadraticCurveTo(s, 0, 0, 0);
+                ctx.closePath();
+                ctx.fill();
             }
-
             Connections {
                 target: Theme
-                function onBgTranslucentChanged() { wingsCanvas.requestPaint(); }
+                function onBgTranslucentChanged() { wingL.requestPaint(); }
+            }
+        }
+
+        Canvas {
+            id: wingR
+            width: drop.wingSize; height: drop.wingSize
+            x: drop.shapeWinX + drop.shapeW
+            y: 0
+            antialiasing: true
+            onPaint: {
+                var ctx = getContext("2d");
+                var s = drop.wingSize;
+                ctx.reset();
+                ctx.fillStyle = Theme.bgTranslucent;
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(s, 0);
+                ctx.quadraticCurveTo(0, 0, 0, s);
+                ctx.closePath();
+                ctx.fill();
+            }
+            Connections {
+                target: Theme
+                function onBgTranslucentChanged() { wingR.requestPaint(); }
             }
         }
     }
 
-    // Pure GPU-composited container (zero Canvas per-frame repaint!)
+    Canvas {
+        id: wingsCanvas
+        visible: !drop.alignCenter
+        width: drop.wingSize; height: drop.wingSize
+        x: drop.alignLeft ? drop.shapeW : drop.shapeWinX - drop.wingSize
+        y: 0
+        antialiasing: true
+        opacity: drop.open ? 1.0 : 0.0
+        Behavior on opacity {
+            NumberAnimation {
+                duration: drop.open ? Theme.durationEffects : Theme.durationEffectsFast
+                easing.type: Easing.Bezier
+                easing.bezierCurve: Theme.curveEffects
+            }
+        }
+
+        onPaint: {
+            var ctx = getContext("2d");
+            var w = width, h = height, s = drop.wingSize;
+            ctx.reset();
+            if (w <= 0 || h <= 0) return;
+
+            ctx.fillStyle = Theme.bgTranslucent;
+
+            if (!drop.alignLeft) {
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(s, 0);
+                ctx.lineTo(s, s);
+                ctx.quadraticCurveTo(s, 0, 0, 0);
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            if (drop.alignLeft || drop.alignCenter) {
+                var rx = drop.alignCenter ? (w - s) : 0;
+                ctx.beginPath();
+                ctx.moveTo(rx, 0);
+                ctx.lineTo(rx + s, 0);
+                ctx.quadraticCurveTo(rx, 0, rx, s);
+                ctx.closePath();
+                ctx.fill();
+            }
+        }
+
+        Connections {
+            target: Theme
+            function onBgTranslucentChanged() { wingsCanvas.requestPaint(); }
+        }
+    }
+
+    // The visible form itself: sized/positioned by the animated shape, so
+    // the bottom corners stay rounded throughout the unfold and the area
+    // outside the shape shows the desktop itself (blurred only inside the
+    // shape, via blurRegion above).
     Rectangle {
         id: container
-        anchors.fill: parent
+        x: drop.shapeWinX
+        y: 0
+        width: Math.max(0, drop.shapeW)
+        height: Math.max(0, drop.shapeH)
         topLeftRadius: 0
         topRightRadius: 0
         bottomLeftRadius: 18
         bottomRightRadius: 18
         color: Theme.bgTranslucent
-        clip: true
+    }
 
-        opacity: drop.open ? 1.0 : 0.0
-        transform: Translate {
-            y: drop.open ? 0 : -12
-            Behavior on y {
+    // Contents held at final size, pinned to where the panel ends up: the
+    // growing clip simply uncovers them (repo Popover pattern), so nothing
+    // reflows, slides or squashes mid-animation. The fade uses the repo's
+    // effects-fast curve; input is gated off while closing.
+    Item {
+        id: clipItem
+        x: drop.shapeWinX
+        y: 0
+        width: Math.max(0, drop.shapeW)
+        height: Math.max(0, drop.shapeH)
+        clip: true
+        visible: height > 0.5
+
+        Item {
+            id: pinned
+            x: -drop.shapeX
+            y: 0
+            width: drop.panelWidth
+            height: drop.panelHeight
+            opacity: drop.open ? 1.0 : 0.0
+            enabled: drop.open
+            Behavior on opacity {
                 NumberAnimation {
-                    duration: drop.open ? 170 : 100
-                    easing.type: drop.open ? Easing.OutCubic : Easing.InCubic
+                    duration: Theme.durationEffectsFast
+                    easing.type: Easing.Bezier
+                    easing.bezierCurve: Theme.curveEffects
                 }
             }
-        }
-        Behavior on opacity {
-            NumberAnimation {
-                duration: drop.open ? 140 : 95
-                easing.type: Easing.OutCubic
-            }
-        }
 
         // Parent HoverHandler stays true over ALL child buttons, sliders, lists!
         HoverHandler {
@@ -192,8 +347,8 @@ PanelWindow {
             blocking: false
             onHoveredChanged: {
                 if (!drop.open) return;
-                if (hovered) leaveTimer.stop();
-                else leaveTimer.restart();
+                if (hovered) { drop._entered = true; leaveTimer.stop(); }
+                else if (drop._entered && drop.closeOnLeave) leaveTimer.restart();
             }
         }
 
@@ -228,6 +383,7 @@ PanelWindow {
             anchors.rightMargin: 14
             anchors.topMargin: 12
             anchors.bottomMargin: 14
+        }
         }
     }
 }

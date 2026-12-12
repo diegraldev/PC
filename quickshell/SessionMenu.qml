@@ -7,7 +7,14 @@ PanelWindow {
     id: sessWin
 
     property bool open: false
-    visible: open
+    property bool _shown: false
+    visible: _shown
+
+    Timer { id: sessCloseT; interval: Theme.durationSpatial + 30; onTriggered: sessWin._shown = false }
+    onOpenChanged: {
+        if (open) { sessCloseT.stop(); _shown = true; }
+        else sessCloseT.restart();
+    }
 
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "quickshell-glass"
@@ -21,7 +28,16 @@ PanelWindow {
         right: true
     }
 
-    color: Qt.rgba(0, 0, 0, 0.45)
+    color: "transparent"
+
+    // Scrim as a fading rect (not the window color) so it can join the
+    // close animation instead of cutting out when the window unmaps.
+    Rectangle {
+        anchors.fill: parent
+        color: Qt.rgba(0, 0, 0, 0.45)
+        opacity: sessWin.open ? 1.0 : 0.0
+        Behavior on opacity { NumberAnimation { duration: Theme.durationEffects; easing.type: Easing.Bezier; easing.bezierCurve: Theme.curveEffects } }
+    }
 
     MouseArea {
         anchors.fill: parent
@@ -44,8 +60,8 @@ PanelWindow {
 
         opacity: sessWin.open ? 1.0 : 0.0
         scale: sessWin.open ? 1.0 : 0.94
-        Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+        Behavior on opacity { NumberAnimation { duration: Theme.durationEffects; easing.type: Easing.Bezier; easing.bezierCurve: Theme.curveEffects } }
+        Behavior on scale { NumberAnimation { duration: Theme.durationSpatial; easing.type: Easing.Bezier; easing.bezierCurve: Theme.curveSpatial } }
 
         MouseArea { anchors.fill: parent }
 

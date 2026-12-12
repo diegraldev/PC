@@ -49,13 +49,15 @@ PanelWindow {
     }
 
     margins {
-        top: 4
+        // 6px above the bar == 6px below it to the window (bar bottom =
+        // 6+38=44; window top y=50 = margin 6 + exclusiveZone 38 + niri gap 6)
+        top: 6
         left: 10
         right: 10
     }
 
     implicitHeight: 38
-    exclusiveZone: 40
+    exclusiveZone: 38
     WlrLayershell.namespace: "quickshell-bar"
     color: "transparent"
 
@@ -215,7 +217,7 @@ PanelWindow {
                     Rectangle {
                         implicitWidth: 26; implicitHeight: 13
                         radius: 3.5; clip: true
-                        color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.55)
+                        color: Theme.bg
                         border.width: 1.1
                         border.color: barWin.batCharging ? Theme.success : (barWin.batPct <= 20 ? Theme.danger : Theme.accent)
 
@@ -476,7 +478,7 @@ PanelWindow {
                         anchors.centerIn: parent
                         width: 22; height: 13
                         radius: 3.5; clip: true
-                        color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.55)
+                        color: Theme.bg
                         border.width: 1.1
                         border.color: Theme.accent
 

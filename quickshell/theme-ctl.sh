@@ -741,6 +741,97 @@ EOF
   mv "$tmp" "$t3dir/quickshell.json"
 }
 
+write_yapfast_theme() {
+  local bg="$1" surf="$2" surfH="$3" bord="$4" acc="$5" acc2="$6" txt="$7" mut="$8" danger="$9" success="${10}"
+  local dir="$HOME/.local/share/yapfast"
+  [ -d "$dir" ] || return 0
+  local layout="$dir/layout.json"
+  local pkgdir="$dir/themes-dev/quickshell"
+  mkdir -p "$pkgdir"
+  python3 - "$layout" "$bg" "$surf" "$surfH" "$bord" "$acc" "$acc2" "$txt" "$mut" "$danger" "$success" "$pkgdir/theme.json" <<'PYEOF' 2>/dev/null || true
+import json, os, sys
+path = sys.argv[1]
+pkgpath = sys.argv[12]
+bg, surf, surfH, bord, acc, acc2, txt, mut, danger, success = sys.argv[2:12]
+def rgb(c):
+    h = c.lstrip('#').lower()
+    return tuple(int(h[i:i+2], 16) for i in (0, 2, 4))
+def mix(a, b, t):
+    A, B = rgb(a), rgb(b)
+    return '#%02x%02x%02x' % tuple(round(A[i] + (B[i] - A[i]) * t) for i in range(3))
+def light(c, t):
+    return mix(c, '#ffffff', t)
+colours = {
+    "rail": bg, "sidebar": bg, "panel": surf, "chat": surf, "stage": surf,
+    "raised": surfH, "field": surfH, "sunken": bg, "hover": surfH,
+    "active": bord, "row-hover": surf, "line": bord, "edge": bg,
+    "outline": bord, "outline-chat": bord, "outline-field": bord,
+    "text": txt, "secondary": mix(txt, mut, 0.35), "muted": mut,
+    "faint": mix(mut, bg, 0.30), "accent": acc, "accent-hover": light(acc, 0.18),
+    "on-accent": bg, "accent-soft": "#" + acc.lstrip('#').lower() + "26",
+    "danger": danger, "danger-hover": light(danger, 0.15), "on-danger": bg,
+    "live": success, "loud": mix(danger, acc2, 0.4), "link": acc2,
+    "button-default": surfH, "button-default-hover": bord,
+    "overlay": "#ffffff", "shimmer": "#ffffff10", "reply-spine": bord,
+    "tooltip": bg, "avatar": mut,
+}
+layout = {}
+if os.path.exists(path):
+    try:
+        with open(path) as f:
+            layout = json.load(f)
+    except Exception:
+        layout = {}
+customs = layout.get("custom_themes") or []
+entry = next((c for c in customs if isinstance(c, dict) and c.get("name") == "Quickshell"), None)
+if entry is None:
+    nums = []
+    for c in customs:
+        if isinstance(c, dict) and str(c.get("id", "")).startswith("custom:"):
+            try:
+                nums.append(int(str(c["id"]).split(":", 1)[1]))
+            except Exception:
+                pass
+    entry = {"id": f"custom:{max(nums) + 1 if nums else 0}", "name": "Quickshell",
+             "base": "yap", "dark": True, "colours": colours}
+    customs.append(entry)
+else:
+    entry.update({"base": "yap", "dark": True, "colours": colours})
+layout["custom_themes"] = customs
+layout["theme"] = entry["id"]
+tmp = path + ".tmp"
+with open(tmp, "w") as f:
+    json.dump(layout, f)
+os.replace(tmp, path)
+# Hot-reload package for `yapfast --theme-dev`: the running window re-reads
+# this folder on every save and repaints live, no restart needed.
+pkg_colours = dict(colours)
+pkg_colours.update({
+    "accent-text": acc, "members": surf, "selection": "#" + acc.lstrip('#').lower() + "66",
+    "focus-ring": acc, "scrollbar": "#" + mut.lstrip('#').lower() + "b3",
+    "scrollbar-track": "#" + bg.lstrip('#').lower() + "10", "placeholder": mut,
+    "code": bg, "embed": surf,
+})
+pkg = {
+    "theme_api": 1, "id": "local.quickshell", "name": "Quickshell",
+    "version": "1.0.0", "description": "Synced from the Quickshell global theme by theme-ctl.sh.",
+    "authors": ["theme-ctl"], "license": "CC0-1.0", "source": "",
+    "variants": {"dark": {"base": "yap", "colours": pkg_colours}},
+}
+ptmp = pkgpath + ".tmp"
+with open(ptmp, "w") as f:
+    json.dump(pkg, f, indent=2)
+os.replace(ptmp, pkgpath)
+PYEOF
+  # Launch Yapfast in --theme-dev mode (user-local desktop entry wins over
+  # the system one) so the folder above hot-applies on every theme change.
+  local desk="$HOME/.local/share/applications/io.github.yapfast.Yapfast.desktop"
+  mkdir -p "$(dirname "$desk")"
+  if [ -f /usr/share/applications/io.github.yapfast.Yapfast.desktop ]; then
+    sed "s|^Exec=.*|Exec=yapfast --theme-dev $pkgdir --open-link %u|" /usr/share/applications/io.github.yapfast.Yapfast.desktop > "$desk"
+  fi
+}
+
 write_draw_glass_css() {
   local bg="$1" surf="$2"
   local bg_rgb surf_rgb
@@ -862,6 +953,7 @@ write_theme() {
   write_ardia_theme "$bg" "$surface" "$surfaceHover" "$border" "$accent" "$accent2" "$text" "$textMuted"
   write_draw_glass_css "$bg" "$surface"
   write_t3code_theme "$bg" "$surface" "$surfaceHover" "$border" "$accent" "$accent2" "$text" "$textMuted" "$danger" "$success"
+  write_yapfast_theme "$bg" "$surface" "$surfaceHover" "$border" "$accent" "$accent2" "$text" "$textMuted" "$danger" "$success"
   write_gnome_accent "$accent"
 
   if [ "$syncRgb" = "true" ]; then
@@ -929,19 +1021,19 @@ case "$cmd" in
     p="${1:-amethyst}"
     case "$p" in
       amethyst)
-        write_theme "amethyst" "#0b0a0f" 0.88 "#14121b" "#1d1a27" "#2d283b" "#a994d6" "#c98fb0" "#e6e4ed" "#9791a6" "#d98282" "#7ac49a" "$cur_wall" "$cur_sync"
+        write_theme "amethyst" "#0b0a0f" 1.0 "#14121b" "#1d1a27" "#2d283b" "#a994d6" "#c98fb0" "#e6e4ed" "#9791a6" "#d98282" "#7ac49a" "$cur_wall" "$cur_sync"
         ;;
       midnight)
-        write_theme "midnight" "#090c11" 0.88 "#11161f" "#18202c" "#263142" "#84a9d9" "#7ab3cc" "#e4e8ef" "#8f9aa8" "#d98282" "#6eb89c" "$cur_wall" "$cur_sync"
+        write_theme "midnight" "#090c11" 1.0 "#11161f" "#18202c" "#263142" "#84a9d9" "#7ab3cc" "#e4e8ef" "#8f9aa8" "#d98282" "#6eb89c" "$cur_wall" "$cur_sync"
         ;;
       obsidian)
-        write_theme "obsidian" "#0b0c0e" 0.68 "#15171b" "#1f2228" "#2e323a" "#c5cad3" "#adb4c0" "#eceef2" "#949aa6" "#d49494" "#8fbfa3" "$cur_wall" "$cur_sync"
+        write_theme "obsidian" "#0b0c0e" 1.0 "#15171b" "#1f2228" "#2e323a" "#c5cad3" "#adb4c0" "#eceef2" "#949aa6" "#d49494" "#8fbfa3" "$cur_wall" "$cur_sync"
         ;;
       tokyo)
-        write_theme "tokyo" "#0b0c10" 0.90 "#13151d" "#1b1e29" "#2a2e3f" "#8ba4d6" "#ad98cf" "#dfe3f0" "#8c92a6" "#d68393" "#94b87d" "$cur_wall" "$cur_sync"
+        write_theme "tokyo" "#0b0c10" 1.0 "#13151d" "#1b1e29" "#2a2e3f" "#8ba4d6" "#ad98cf" "#dfe3f0" "#8c92a6" "#d68393" "#94b87d" "$cur_wall" "$cur_sync"
         ;;
       catppuccin)
-        write_theme "catppuccin" "#0b0b10" 0.90 "#14141d" "#1d1d29" "#2d2d3d" "#b59fd9" "#92add6" "#e2e5f0" "#9497a8" "#d98b9e" "#94c493" "$cur_wall" "$cur_sync"
+        write_theme "catppuccin" "#0b0b10" 1.0 "#14141d" "#1d1d29" "#2d2d3d" "#b59fd9" "#92add6" "#e2e5f0" "#9497a8" "#d98b9e" "#94c493" "$cur_wall" "$cur_sync"
         ;;
       *)
         echo "Unknown preset: $p" >&2

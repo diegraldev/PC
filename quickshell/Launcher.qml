@@ -27,7 +27,7 @@ PanelWindow {
     property string query: ""
     property int selectedIndex: 0
 
-    Timer { id: lCloseT; interval: 170; onTriggered: launcherWin._shown = false }
+    Timer { id: lCloseT; interval: Theme.durationSpatial + 30; onTriggered: launcherWin._shown = false }
 
     onOpenChanged: {
         if (open) {
@@ -106,21 +106,23 @@ PanelWindow {
         width: 540
         height: Math.min(470, 86 + (launcherWin.calcResult !== "" ? 56 : Math.min(launcherWin.filteredApps.length, 8) * 46))
         radius: 18
-        color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Math.max(0.93, Theme.bgAlpha))
+        color: Theme.bg
         border.width: 1
         border.color: Theme.borderTranslucent
 
+        // Repo Surface pattern: scale 0.86 from top-center on the spatial
+        // curve, fade on the effects curve.
         opacity: launcherWin.open ? 1.0 : 0.0
         transform: Scale {
             origin.x: launcherCard.width / 2
             origin.y: 0
-            xScale: launcherWin.open ? 1.0 : 0.88
-            yScale: launcherWin.open ? 1.0 : 0.84
-            Behavior on xScale { NumberAnimation { duration: Theme.durationSpatialFast; easing.type: Easing.Bezier; easing.bezierCurve: Theme.curveSpatial } }
-            Behavior on yScale { NumberAnimation { duration: Theme.durationSpatialFast; easing.type: Easing.Bezier; easing.bezierCurve: Theme.curveSpatial } }
+            xScale: launcherWin.open ? 1.0 : 0.86
+            yScale: launcherWin.open ? 1.0 : 0.86
+            Behavior on xScale { NumberAnimation { duration: Theme.durationSpatial; easing.type: Easing.Bezier; easing.bezierCurve: Theme.curveSpatial } }
+            Behavior on yScale { NumberAnimation { duration: Theme.durationSpatial; easing.type: Easing.Bezier; easing.bezierCurve: Theme.curveSpatial } }
         }
-        Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-        Behavior on height { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+        Behavior on opacity { NumberAnimation { duration: Theme.durationEffects; easing.type: Easing.Bezier; easing.bezierCurve: Theme.curveEffects } }
+        Behavior on height { NumberAnimation { duration: Theme.durationSpatialFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.curveStandard } }
 
         MouseArea { anchors.fill: parent } // prevent backdrop close
 

@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Wayland
 
 ShellRoot {
     id: root
@@ -25,7 +26,7 @@ ShellRoot {
         onToggleCalendar: { closeAll("calendar"); calendar.open = !calendar.open; }
         onToggleBattery: { closeAll("battery"); battery.open = !battery.open; }
         onToggleMonitor: { closeAll("monitor"); monitor.open = !monitor.open; }
-        onToggleHome: { closeAll("home"); home.open = !home.open; }
+        onToggleHome: { closeAll("home"); home.stickyMode = false; home.open = !home.open; }
         onToggleMedia: { closeAll("media"); media.open = !media.open; }
         onToggleAi: { closeAll("ai"); ai.open = !ai.open; }
     }
@@ -40,6 +41,39 @@ ShellRoot {
             closeAll("themes");
             wallCarousel.open = true;
         }
+    }
+    // Click-outside catcher for Super-opened Home (stickyMode): two
+    // transparent windows covering the screen EXCEPT the panel rect
+    // (top strip y<44 stays with the Bar, so the gear still toggles).
+    // Geometry-excluded, so panel clicks never reach them regardless
+    // of layer stacking. Must be ShellRoot siblings — PanelWindows
+    // nested inside another PanelWindow never map.
+    PanelWindow {
+        id: homeOutsideLeft
+        visible: home.open && home.stickyMode
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.namespace: "quickshell-home-outside"
+        WlrLayershell.exclusionMode: ExclusionMode.Ignore
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+        anchors { top: true; bottom: true; left: true; right: true }
+        margins {
+            top: 44
+            right: home.panelWidth + home.rightOffset
+        }
+        color: "transparent"
+        MouseArea { anchors.fill: parent; onClicked: home.open = false }
+    }
+    PanelWindow {
+        id: homeOutsideBelow
+        visible: home.open && home.stickyMode
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.namespace: "quickshell-home-outside"
+        WlrLayershell.exclusionMode: ExclusionMode.Ignore
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+        anchors { top: true; bottom: true; left: true; right: true }
+        margins { top: 44 + home.panelHeight }
+        color: "transparent"
+        MouseArea { anchors.fill: parent; onClicked: home.open = false }
     }
     MediaPanel { id: media }
     AiPanel { id: ai }
@@ -57,7 +91,8 @@ ShellRoot {
         function launcher() { closeAll("launcher"); launcher.open = !launcher.open; }
         function clipboard() { closeAll("clipboard"); clipboard.open = !clipboard.open; }
         function session() { closeAll("session"); sessionMenu.open = !sessionMenu.open; }
-        function hub() { closeAll("home"); home.open = !home.open; }
+        // Super tap: sticky Home — no mouse-leave close, click-outside closes.
+        function hub() { closeAll("home"); if (!home.open) home.stickyMode = true; home.open = !home.open; }
         function monitor() { closeAll("monitor"); monitor.open = !monitor.open; }
         function calendar() { closeAll("calendar"); calendar.open = !calendar.open; }
         function themes() { closeAll("themes"); wallCarousel.open = !wallCarousel.open; }

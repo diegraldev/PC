@@ -14,6 +14,11 @@ DropPanel {
     panelHeight: Math.min(840, homeCol.implicitHeight + 28)
     rightOffset: 10
 
+    // Super-opened mode (set by shell.qml hub()): sticky panel — pointer
+    // leaving does NOT close it; only Super again or a click outside it.
+    property bool stickyMode: false
+    closeOnLeave: !stickyMode
+
     property bool audioExpanded: false
     property bool brightExpanded: false
     property bool btExpanded: false
@@ -133,6 +138,7 @@ DropPanel {
     }
 
     onOpenChanged: {
+        if (!open) stickyMode = false;
         if (open) {
             baseProc.running = true;
             vpnStatusProc.running = true;
@@ -486,7 +492,7 @@ DropPanel {
                         delegate: Rectangle {
                             required property var modelData
                             implicitWidth: 32; implicitHeight: 32; radius: 10
-                            color: pBtnM.containsMouse ? (modelData.danger ? Theme.danger : Theme.accent) : Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.65)
+                            color: pBtnM.containsMouse ? (modelData.danger ? Theme.danger : Theme.accent) : Theme.bg
                             Behavior on color { ColorAnimation { duration: 140 } }
 
                             Text {

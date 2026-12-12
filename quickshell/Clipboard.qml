@@ -162,7 +162,7 @@ PanelWindow {
         width: clipWin.cardW
         height: clipWin.cardH
         radius: 16
-        color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Math.max(0.93, Theme.bgAlpha))
+        color: Theme.bg
         border.width: 1
         border.color: Theme.borderTranslucent
 
